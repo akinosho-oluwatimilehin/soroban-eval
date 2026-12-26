@@ -16,6 +16,9 @@ The first build downloads and compiles the Soroban SDK, so it is slow.
     python runner/grade.py tasks/001-timelock-vault tasks/001-timelock-vault/reference/lib.rs   # pass
     python runner/grade.py tasks/001-timelock-vault tasks/001-timelock-vault/broken/lib.rs      # fail
 
+## Check all tasks
+    python runner/check_tasks.py
+
 ## Run a model
 Set `GEMINI_API_KEY`, then:
 
