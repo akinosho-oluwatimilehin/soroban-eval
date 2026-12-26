@@ -1,0 +1,31 @@
+"""Model providers. Each one takes (model, prompt) and returns the reply text."""
+import json, os, time, urllib.error, urllib.request
+
+
+def gemini(model: str, prompt: str) -> str:
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        raise SystemExit("Set the GEMINI_API_KEY environment variable first.")
+    request = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode(),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+    )
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                data = json.load(response)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code in (429, 500, 503) and attempt < 3:
+                time.sleep(20 * (attempt + 1))  # free tier limits are per minute
+                continue
+            raise SystemExit(f"Gemini error {error.code}: {error.read().decode()[:500]}")
+    try:
+        parts = data["candidates"][0]["content"]["parts"]
+    except (KeyError, IndexError):
+        raise SystemExit(f"Gemini returned no answer: {json.dumps(data)[:500]}")
+    return "".join(p.get("text", "") for p in parts if not p.get("thought"))
+
+
+PROVIDERS = {"gemini": gemini}
