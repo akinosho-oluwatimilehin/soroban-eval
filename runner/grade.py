@@ -1,53 +1,102 @@
 #!/usr/bin/env python3
-"""Grade one solution: python runner/grade.py TASK_DIR SOLUTION.rs
+"""Grade one solution in a Docker sandbox.
 
-WARNING: this compiles and runs the solution on your machine.
-Only grade code you trust until sandboxing is added.
+    python runner/grade.py TASK_DIR SOLUTION.rs
+    python runner/grade.py TASK_DIR SOLUTION.rs --local   # no sandbox: trusted code only
 """
-import json, os, re, shutil, subprocess, sys, tempfile
+import io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+IMAGE = "soroban-eval"
+# Exit code 3 means the code did not compile.
+SCRIPT = "cargo test --offline --no-run || exit 3; cargo test --offline --test hidden"
+# Constructs a contract never needs, but that could be used to cheat the grader.
+FORBIDDEN = [r"extern\s+crate\s+std", r"\binclude(_str|_bytes)?!", r"cfg\s*\(\s*test", r"\bstd::"]
 
 
-def grade(task: Path, solution: Path, timeout: int = 600) -> dict:
-    expected = (task / "tests" / "hidden.rs").read_text().count("#[test]")
+def task_files(task: Path, solution: Path):
+    yield task / "Cargo.toml", "Cargo.toml"
+    yield task / "Cargo.lock", "Cargo.lock"
+    yield task / "tests" / "hidden.rs", "tests/hidden.rs"
+    yield solution, "src/lib.rs"
+
+
+def run_docker(task, solution, timeout):
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        for path, name in task_files(task, solution):
+            tar.add(path, arcname=name)
+    name = f"soroban-eval-{uuid.uuid4().hex[:8]}"
+    cmd = ["docker", "run", "--rm", "-i", "--name", name, "--network", "none",
+           "--memory", "3g", "--cpus", "2", "--pids-limit", "512",
+           "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+           IMAGE, "sh", "-c", f"mkdir /tmp/work && cd /tmp/work && tar xm && {{ {SCRIPT}; }}"]
+    try:
+        return subprocess.run(cmd, input=archive.getvalue(), capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "kill", name], capture_output=True)
+        raise
+
+
+def run_local(task, solution, timeout):
     with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
-        (work / "src").mkdir()
-        shutil.copy(task / "Cargo.toml", work)
-        if (task / "Cargo.lock").exists():
-            shutil.copy(task / "Cargo.lock", work)
-        shutil.copytree(task / "tests", work / "tests")
-        shutil.copy(solution, work / "src" / "lib.rs")
+        for path, name in task_files(task, solution):
+            (Path(tmp) / name).parent.mkdir(exist_ok=True)
+            shutil.copy(path, Path(tmp) / name)
         env = {**os.environ, "CARGO_TARGET_DIR": str(ROOT / ".target")}
 
         def cargo(*args):
-            return subprocess.run(["cargo", *args], cwd=work, env=env, timeout=timeout,
-                                  capture_output=True, text=True)
+            return subprocess.run(["cargo", "test", *args], cwd=tmp, env=env,
+                                  capture_output=True, timeout=timeout)
 
-        try:
-            build = cargo("test", "--no-run")
-            if build.returncode != 0:
-                return {"status": "compile_error", "passed": 0, "total": expected,
-                        "log": build.stderr[-3000:]}
-            run = cargo("test", "--test", "hidden")
-        except subprocess.TimeoutExpired:
-            return {"status": "timeout", "passed": 0, "total": expected, "log": ""}
+        build = cargo("--no-run")
+        if build.returncode != 0:
+            build.returncode = 3
+            return build
+        return cargo("--test", "hidden")
 
-    found = re.search(r"test result: \w+\. (\d+) passed", run.stdout)
-    passed = int(found.group(1)) if found else 0
-    ok = run.returncode == 0 and passed == expected
-    return {"status": "pass" if ok else "fail", "passed": passed, "total": expected,
-            "log": "" if ok else run.stdout[-3000:]}
+
+def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600) -> dict:
+    expected = (task / "tests" / "hidden.rs").read_text(encoding="utf-8").count("#[test]")
+
+    def result(status, passed=0, log=""):
+        return {"status": status, "passed": passed, "total": expected, "log": log}
+
+    code = solution.read_text(encoding="utf-8")
+    if "#![no_std]" not in code or any(re.search(p, code) for p in FORBIDDEN):
+        return result("rejected", log="Solution must be no_std and must not use std, include! or cfg(test).")
+    if not local:
+        found = subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True)
+        if found.returncode != 0:
+            raise SystemExit("Sandbox not ready. Start Docker, then run:\n"
+                             "  docker build -t soroban-eval -f sandbox/Dockerfile .")
+    try:
+        run = (run_local if local else run_docker)(task, solution, timeout)
+    except subprocess.TimeoutExpired:
+        return result("timeout")
+
+    out = run.stdout.decode("utf-8", "replace")
+    err = run.stderr.decode("utf-8", "replace")
+    if run.returncode == 3:
+        return result("compile_error", log=err[-3000:])
+    found = re.search(r"test result: \w+\. (\d+) passed", out)
+    if not found:
+        # Cargo did not get as far as a test summary (crash, memory limit, Docker error).
+        return result("error", log=(out + err)[-3000:])
+    passed = int(found.group(1))
+    if run.returncode == 0 and passed == expected:
+        return result("pass", passed)
+    return result("fail", passed, out[-3000:])
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    args = [a for a in sys.argv[1:] if a != "--local"]
+    if len(args) != 2:
         sys.exit(__doc__)
-    result = grade(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
-    log = result.pop("log")
-    print(json.dumps(result))
+    outcome = grade(Path(args[0]).resolve(), Path(args[1]).resolve(), local="--local" in sys.argv)
+    log = outcome.pop("log")
+    print(json.dumps(outcome))
     if log:
         print(log, file=sys.stderr)
-    sys.exit(0 if result["status"] == "pass" else 1)
+    sys.exit(0 if outcome["status"] == "pass" else 1)

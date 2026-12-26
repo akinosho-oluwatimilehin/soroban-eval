@@ -2,19 +2,30 @@
 
 An open benchmark for how well AI models write Stellar (Soroban) smart contracts.
 
-Status: early. It grades a solution file against hidden tests. It does not call models yet.
+Status: early. It sends a task to a Gemini model and grades the answer against hidden tests.
 
 ## Requirements
-Python 3.10+ and a recent Rust toolchain.
+Python 3.10+ and Docker. A Gemini API key to run models.
 
-## Usage
+## Setup
+    docker build -t soroban-eval -f sandbox/Dockerfile .
+
+The first build downloads and compiles the Soroban SDK, so it is slow.
+
+## Grade a solution
     python runner/grade.py tasks/001-timelock-vault tasks/001-timelock-vault/reference/lib.rs   # pass
     python runner/grade.py tasks/001-timelock-vault tasks/001-timelock-vault/broken/lib.rs      # fail
 
-The first run downloads and compiles the Soroban SDK, so it is slow.
+## Run a model
+Set `GEMINI_API_KEY`, then:
 
-**Warning:** grading runs the solution's code on your machine. Do not grade untrusted or
-model-written code until sandboxing is added.
+    python runner/run.py tasks/001-timelock-vault
+
+Replies and results are saved under `results/`.
+
+## Safety
+Model-written code runs in a container with no network and limited memory and processes.
+`--local` skips the sandbox: use it only on code you trust.
 
 ## Task layout
 - `prompt.md` and `starter.rs`: what the model sees
