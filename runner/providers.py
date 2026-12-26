@@ -13,7 +13,7 @@ def gemini(model: str, prompt: str) -> str:
     )
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(request, timeout=180) as response:
+            with urllib.request.urlopen(request, timeout=300) as response:
                 data = json.load(response)
             break
         except urllib.error.HTTPError as error:
