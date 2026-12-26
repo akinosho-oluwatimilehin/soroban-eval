@@ -79,7 +79,7 @@ def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600) -
     out = run.stdout.decode("utf-8", "replace")
     err = run.stderr.decode("utf-8", "replace")
     if run.returncode == 3:
-        return result("compile_error", log=err[-3000:])
+        return result("compile_error", log=err)  # full log: the first error is the one that matters
     found = re.search(r"test result: \w+\. (\d+) passed", out)
     if not found:
         # Cargo did not get as far as a test summary (crash, memory limit, Docker error).
