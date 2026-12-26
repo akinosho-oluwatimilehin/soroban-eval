@@ -26,6 +26,13 @@ Set `GEMINI_API_KEY`, then:
 
 Replies and results are saved under `results/`.
 
+## Run the benchmark
+    python runner/benchmark.py --models gemini-3.5-flash-lite
+
+Runs every task 3 times, with and without the [Stellar skill](https://github.com/stellar/stellar-dev-skill),
+and writes the scores to `RESULTS.md`. Run it again to continue after a rate limit. Needs Git.
+Delete `results/benchmark/` to start afresh, for example after changing a task.
+
 ## Safety
 Model-written code runs in a container with no network and limited memory and processes.
 `--local` skips the sandbox: use it only on code you trust.
