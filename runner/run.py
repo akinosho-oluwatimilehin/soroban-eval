@@ -4,7 +4,7 @@
     python runner/run.py tasks/001-timelock-vault
     python runner/run.py tasks/001-timelock-vault --model gemini-3.5-flash-lite
 """
-import argparse, json, re
+import argparse, json, re, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,14 +33,20 @@ def main():
     args = parser.parse_args()
     task = args.task.resolve()
 
+    start = time.monotonic()
+    print(f"[1/2] Asking {args.model} to solve {task.name}...", flush=True)
     reply = PROVIDERS[args.provider](args.model, build_prompt(task))
+    print(f"      reply received in {time.monotonic() - start:.0f}s", flush=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = ROOT / "results" / args.model / task.name / stamp
     out.mkdir(parents=True)
     (out / "reply.md").write_text(reply, encoding="utf-8")
     (out / "lib.rs").write_text(extract_code(reply), encoding="utf-8")
 
+    start = time.monotonic()
+    print("[2/2] Compiling and testing in the sandbox (this can take a few minutes)...", flush=True)
     result = {"task": task.name, "model": args.model, **grade(task, out / "lib.rs")}
+    print(f"      finished in {time.monotonic() - start:.0f}s", flush=True)
     (out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(f"{result['status']}: {result['passed']}/{result['total']} tests  ->  {out}")
 

@@ -13,14 +13,18 @@ def gemini(model: str, prompt: str) -> str:
     )
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(request, timeout=300) as response:
+            with urllib.request.urlopen(request, timeout=180) as response:
                 data = json.load(response)
             break
         except urllib.error.HTTPError as error:
             if error.code in (429, 500, 503) and attempt < 3:
-                time.sleep(20 * (attempt + 1))  # free tier limits are per minute
+                wait = 20 * (attempt + 1)  # free tier limits are per minute
+                print(f"      Gemini returned {error.code}, retrying in {wait}s", flush=True)
+                time.sleep(wait)
                 continue
             raise SystemExit(f"Gemini error {error.code}: {error.read().decode()[:500]}")
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise SystemExit(f"Could not get a reply from Gemini (network or timeout): {error}")
     try:
         parts = data["candidates"][0]["content"]["parts"]
     except (KeyError, IndexError):
