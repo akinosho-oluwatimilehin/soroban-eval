@@ -1,5 +1,7 @@
 # Soroban Eval
 
+![CI](https://github.com/akinosho-oluwatimilehin/soroban-eval/actions/workflows/ci.yml/badge.svg)
+
 An open benchmark for how well AI models write Stellar (Soroban) smart contracts.
 
 Status: early. It sends a task to a Gemini model and grades the answer against hidden tests.
@@ -42,3 +44,12 @@ Model-written code runs in a container with no network and limited memory and pr
 - `tests/hidden.rs`: what the model does not see
 - `reference/lib.rs`: must pass
 - `broken/lib.rs`: must fail
+
+## Documentation
+- [Results](RESULTS.md)
+- [How grading works, and its limits](docs/how-grading-works.md)
+- [Adding a task](docs/adding-a-task.md)
+- [Contributing](CONTRIBUTING.md)
+- [Roadmap](ROADMAP.md)
+
+MIT licence.
