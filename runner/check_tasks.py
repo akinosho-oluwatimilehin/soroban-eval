@@ -9,6 +9,11 @@ import sys
 from grade import ROOT, grade
 
 
+def text(path):
+    # Ignores line endings, which Git may change on Windows.
+    return path.read_text(encoding="utf-8").splitlines()
+
+
 def main():
     local = "--local" in sys.argv
     tasks = sorted(p for p in (ROOT / "tasks").iterdir() if p.is_dir())
@@ -16,7 +21,7 @@ def main():
     for task in tasks:
         # The sandbox image is built from the first task's lock file.
         for name in ("Cargo.toml", "Cargo.lock"):
-            if (task / name).read_bytes() != (tasks[0] / name).read_bytes():
+            if text(task / name) != text(tasks[0] / name):
                 problems.append(f"{task.name}: {name} differs from {tasks[0].name}")
         for solution, wanted in (("reference/lib.rs", "pass"), ("broken/lib.rs", "fail"), ("starter.rs", "fail")):
             got = grade(task, task / solution, local=local)
