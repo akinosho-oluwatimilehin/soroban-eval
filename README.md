@@ -39,6 +39,13 @@ Delete `results/benchmark/` to start afresh, for example after changing a task.
 Add `--retry-compile-errors` to give a model one more try when its answer does not compile. It is
 shown the compiler's errors, never anything from the hidden tests. The scores after the retry get
 their own table, and the first-answer scores stay as they are. It also works on runs you already have.
+=======
+To draw the saved results as a chart:
+
+    python runner/chart.py
+
+It writes `results.svg`: a bar for each task with and without the skill, labelled with passed runs / total runs.
+
 
 ## Safety
 Model-written code runs in a container with no network and limited memory and processes.
