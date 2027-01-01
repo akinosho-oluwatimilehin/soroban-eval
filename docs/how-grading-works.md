@@ -5,12 +5,15 @@
 3. Code that is not `no_std`, or uses `std`, `include!` or `cfg(test)`, is **rejected**.
 4. The code is compiled with the task's hidden tests in a container with no network,
    limited memory, CPU and processes.
+5. If every test passes, `stellar contract build` builds it for Wasm, as for a deployment. The tests
+   run natively, so they do not show whether this works.
 
 | Status | Meaning |
 |---|---|
-| `pass` | Every hidden test passed |
+| `pass` | Every hidden test passed, and it built for Wasm |
 | `fail` | It compiled, but at least one test failed |
 | `compile_error` | It did not compile |
+| `wasm_error` | Every hidden test passed, but it did not build for Wasm |
 | `rejected` | It used something that is not allowed |
 | `timeout`, `error` | Not scored; retried on the next benchmark run |
 
