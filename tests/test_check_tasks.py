@@ -90,6 +90,12 @@ class MissingFiles(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual([t.name for t in tasks], ["001-a", "002-b"])
 
+    def test_files_next_to_the_task_folders_are_ignored(self):
+        make_task(self.tasks, "001-a")
+        (self.tasks / "README.md").write_text("notes\n", encoding="utf-8")
+        _, problems = quietly(check, self.tasks, grader=as_expected)
+        self.assertEqual(problems, [])
+
 
 if __name__ == "__main__":
     unittest.main()
