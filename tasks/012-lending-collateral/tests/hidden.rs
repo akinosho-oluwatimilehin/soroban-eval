@@ -170,3 +170,24 @@ fn only_the_price_admin_sets_the_price() {
     t.env.mock_all_auths();
     assert_eq!(t.c.try_borrow(&t.user, &76), Err(Ok(Error::LimitExceeded)));
 }
+
+#[test]
+fn requires_authorisation() {
+    // Each call below would succeed with the right signature.
+    let t = deposited();
+    t.env.set_auths(&[]);
+    assert!(t.c.try_supply(&10).is_err());
+    assert!(t.c.try_deposit(&t.user, &10).is_err());
+    assert!(t.c.try_borrow(&t.user, &10).is_err());
+    assert!(t.c.try_withdraw(&t.user, &10).is_err());
+    t.env.mock_all_auths();
+    t.c.borrow(&t.user, &150);
+    t.env.set_auths(&[]);
+    assert!(t.c.try_repay(&t.user, &10).is_err());
+    t.env.mock_all_auths();
+    t.c.set_price(&10_000_000);
+    t.env.set_auths(&[]);
+    assert!(t.c.try_liquidate(&t.liquidator, &t.user).is_err());
+    assert_eq!(t.c.debt(&t.user), 150);
+    assert_eq!(t.c.collateral(&t.user), 100);
+}
