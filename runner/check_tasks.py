@@ -35,6 +35,11 @@ def main():
     tasks = sorted(p for p in (ROOT / "tasks").iterdir() if p.is_dir())
     problems = []
     for task in tasks:
+        missing = missing_files(task)
+        if missing:
+            print(f"BAD {task.name:28} missing {', '.join(missing)}")
+            problems.append(f"{task.name}: missing {', '.join(missing)}")
+            continue
         # The sandbox image is built from the first task's lock file.
         for name in ("Cargo.toml", "Cargo.lock"):
             if text(task / name) != text(tasks[0] / name):
