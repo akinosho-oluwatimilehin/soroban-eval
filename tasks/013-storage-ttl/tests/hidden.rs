@@ -102,3 +102,29 @@ fn a_new_entry_lives_for_the_extension() {
     t.c.put(&t.owner, &K, &7);
     assert_eq!(lifetimes(&t), [1_100]);
 }
+
+#[test]
+fn reading_extends_an_entry_at_the_threshold() {
+    let t = setup();
+    t.c.put(&t.owner, &K, &7);
+    // Exactly 100 ledgers remain.
+    to(&t, 1_000);
+    assert_eq!(t.c.get(&t.owner, &K), Some(7));
+    assert_eq!(lifetimes(&t), [2_000]);
+    to(&t, 1_950);
+    t.c.get(&t.owner, &K);
+    assert_eq!(lifetimes(&t), [2_950]);
+}
+
+#[test]
+fn an_entry_with_more_than_the_threshold_left_is_not_extended() {
+    let t = setup();
+    t.c.put(&t.owner, &K, &7);
+    // 101 ledgers remain.
+    to(&t, 999);
+    assert_eq!(t.c.get(&t.owner, &K), Some(7));
+    assert_eq!(lifetimes(&t), [1_100]);
+    to(&t, 500);
+    t.c.put(&t.owner, &K, &8);
+    assert_eq!(lifetimes(&t), [1_100]);
+}
