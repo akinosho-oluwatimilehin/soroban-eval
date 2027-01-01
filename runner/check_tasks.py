@@ -25,6 +25,11 @@ def text(path):
     return path.read_text(encoding="utf-8").splitlines()
 
 
+def missing_files(task):
+    """The required files that `task` does not have, in the order of REQUIRED."""
+    return [name for name in REQUIRED if not (task / name).is_file()]
+
+
 def main():
     local = "--local" in sys.argv
     tasks = sorted(p for p in (ROOT / "tasks").iterdir() if p.is_dir())
