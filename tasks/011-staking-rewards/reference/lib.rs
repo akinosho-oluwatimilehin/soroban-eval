@@ -127,14 +127,30 @@ impl Task {
     }
 
     pub fn claim(env: Env, user: Address) -> Result<i128, Error> {
-        todo!()
+        user.require_auth();
+        let g = global(&env);
+        let mut p = position(&env, &g, &user);
+        let amount = p.owed;
+        if amount == 0 {
+            return Err(Error::NothingToClaim);
+        }
+        let pool: i128 = get(&env, Key::Pool);
+        if amount > pool {
+            return Err(Error::InsufficientRewards);
+        }
+        p.owed = 0;
+        save(&env, &g, &user, &p);
+        env.storage().instance().set(&Key::Pool, &(pool - amount));
+        send(&env, Key::RewardToken, &env.current_contract_address(), &user, amount);
+        Ok(amount)
     }
 
     pub fn earned(env: Env, user: Address) -> i128 {
-        todo!()
+        let g = global(&env);
+        position(&env, &g, &user).owed
     }
 
     pub fn staked(env: Env, user: Address) -> i128 {
-        todo!()
+        env.storage().persistent().get::<_, Position>(&Key::User(user)).map_or(0, |p| p.stake)
     }
 }
