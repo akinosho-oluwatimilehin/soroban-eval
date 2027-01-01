@@ -30,9 +30,13 @@ def missing_files(task):
     return [name for name in REQUIRED if not (task / name).is_file()]
 
 
-def main():
-    local = "--local" in sys.argv
-    tasks = sorted(p for p in (ROOT / "tasks").iterdir() if p.is_dir())
+def check(tasks_dir, local=False, grader=grade):
+    """Check every task folder in `tasks_dir` and return the problems found.
+
+    A task with missing files is reported by name and not graded, so one incomplete folder
+    gives a clear message instead of a traceback, and the other tasks are still checked.
+    """
+    tasks = sorted(p for p in tasks_dir.iterdir() if p.is_dir())
     problems = []
     for task in tasks:
         missing = missing_files(task)
@@ -45,11 +49,16 @@ def main():
             if (tasks[0] / name).is_file() and text(task / name) != text(tasks[0] / name):
                 problems.append(f"{task.name}: {name} differs from {tasks[0].name}")
         for solution, wanted in (("reference/lib.rs", "pass"), ("broken/lib.rs", "fail"), ("starter.rs", "fail")):
-            got = grade(task, task / solution, local=local)
+            got = grader(task, task / solution, local=local)
             ok = got["status"] == wanted
             print(f"{'ok ' if ok else 'BAD'} {task.name:28} {solution:18} {got['status']} {got['passed']}/{got['total']}")
             if not ok:
                 problems.append(f"{task.name}: {solution} should {wanted}\n{got['log']}")
+    return tasks, problems
+
+
+def main():
+    tasks, problems = check(ROOT / "tasks", local="--local" in sys.argv)
     if problems:
         sys.exit("\n".join(problems))
     print(f"All {len(tasks)} tasks are healthy.")
