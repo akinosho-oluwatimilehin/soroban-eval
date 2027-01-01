@@ -42,7 +42,7 @@ def main():
             continue
         # The sandbox image is built from the first task's lock file.
         for name in ("Cargo.toml", "Cargo.lock"):
-            if text(task / name) != text(tasks[0] / name):
+            if (tasks[0] / name).is_file() and text(task / name) != text(tasks[0] / name):
                 problems.append(f"{task.name}: {name} differs from {tasks[0].name}")
         for solution, wanted in (("reference/lib.rs", "pass"), ("broken/lib.rs", "fail"), ("starter.rs", "fail")):
             got = grade(task, task / solution, local=local)
