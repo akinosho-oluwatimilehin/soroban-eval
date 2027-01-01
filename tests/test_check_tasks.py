@@ -75,6 +75,14 @@ class MissingFiles(unittest.TestCase):
         self.assertEqual(problems, ["002-b: missing starter.rs"])
         self.assertEqual(sorted(set(graded)), ["001-a", "003-c"])
 
+    def test_the_message_is_printed(self):
+        make_task(self.tasks, "001-a", leave_out=["reference/lib.rs"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            check(self.tasks, grader=must_not_grade)
+        self.assertIn("001-a", out.getvalue())
+        self.assertIn("missing reference/lib.rs", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
