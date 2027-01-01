@@ -60,3 +60,28 @@ fn deposit_moves_collateral_in() {
     assert_eq!(t.c.try_deposit(&t.user, &0), Err(Ok(Error::InvalidAmount)));
     assert_eq!(t.c.collateral(&t.liquidator), 0);
 }
+
+#[test]
+fn borrows_up_to_the_ratio_and_not_beyond() {
+    let t = deposited();
+    assert_eq!(t.c.try_borrow(&t.user, &151), Err(Ok(Error::LimitExceeded)));
+    assert_eq!(t.c.debt(&t.user), 0);
+    t.c.borrow(&t.user, &150);
+    assert_eq!(t.c.debt(&t.user), 150);
+    assert_eq!(t.debt.balance(&t.user), 150);
+    assert_eq!(t.c.try_borrow(&t.user, &1), Err(Ok(Error::LimitExceeded)));
+    assert_eq!(t.c.try_borrow(&t.user, &0), Err(Ok(Error::InvalidAmount)));
+}
+
+#[test]
+fn borrowing_needs_supplied_tokens() {
+    let t = setup();
+    t.c.deposit(&t.user, &100);
+    assert_eq!(t.c.try_borrow(&t.user, &10), Err(Ok(Error::NoLiquidity)));
+    assert_eq!(t.c.try_supply(&0), Err(Ok(Error::InvalidAmount)));
+    t.c.supply(&10);
+    assert_eq!(t.debt.balance(&t.admin), 9_990);
+    t.c.borrow(&t.user, &10);
+    assert_eq!(t.c.try_borrow(&t.user, &1), Err(Ok(Error::NoLiquidity)));
+    assert_eq!(t.c.debt(&t.user), 10);
+}
