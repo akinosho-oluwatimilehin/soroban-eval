@@ -1,0 +1,84 @@
+use solution::{Error, Task, TaskClient};
+use soroban_sdk::{
+    symbol_short,
+    testutils::{Address as _, Ledger},
+    xdr::{ContractDataDurability, LedgerKey, ScAddress, ScVal},
+    Address, Env, Symbol,
+};
+
+struct T {
+    env: Env,
+    c: TaskClient<'static>,
+    owner: Address,
+}
+
+const K: Symbol = symbol_short!("note");
+
+/// The contract is registered at ledger 0. From ledger 100 on, a new persistent entry lives for
+/// the network minimum of 10 ledgers unless the contract extends it.
+fn setup() -> T {
+    let env = Env::default();
+    env.mock_all_auths();
+    let id = env.register(Task, ());
+    env.ledger().with_mut(|l| {
+        l.min_persistent_entry_ttl = 10;
+        l.sequence_number = 100;
+    });
+    T { c: TaskClient::new(&env, &id), owner: Address::generate(&env), env }
+}
+
+fn to(t: &T, ledger: u32) {
+    t.env.ledger().set_sequence_number(ledger);
+}
+
+/// The last live ledger of every persistent entry the contract stores, apart from its instance,
+/// in increasing order. It does not depend on how the contract names its keys.
+fn lifetimes(t: &T) -> std::vec::Vec<u32> {
+    let contract: ScAddress = (&t.c.address).try_into().unwrap();
+    let mut found: std::vec::Vec<u32> = t
+        .env
+        .to_snapshot()
+        .ledger
+        .ledger_entries
+        .iter()
+        .filter_map(|(key, (_, live_until))| match key.as_ref() {
+            LedgerKey::ContractData(d)
+                if d.contract == contract
+                    && d.durability == ContractDataDurability::Persistent
+                    && d.key != ScVal::LedgerKeyContractInstance =>
+            {
+                *live_until
+            }
+            _ => None,
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// The last live ledger of the contract instance.
+fn instance_lifetime(t: &T) -> u32 {
+    let contract: ScAddress = (&t.c.address).try_into().unwrap();
+    t.env
+        .to_snapshot()
+        .ledger
+        .ledger_entries
+        .iter()
+        .find_map(|(key, (_, live_until))| match key.as_ref() {
+            LedgerKey::ContractData(d) if d.contract == contract && d.key == ScVal::LedgerKeyContractInstance => {
+                *live_until
+            }
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn stores_and_reads_values() {
+    let t = setup();
+    assert_eq!(t.c.get(&t.owner, &K), None);
+    t.c.put(&t.owner, &K, &7);
+    assert_eq!(t.c.get(&t.owner, &K), Some(7));
+    t.c.put(&t.owner, &K, &8);
+    assert_eq!(t.c.get(&t.owner, &K), Some(8));
+}
