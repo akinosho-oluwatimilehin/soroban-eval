@@ -39,12 +39,12 @@ def run_docker(task, solution, timeout):
         raise
 
 
-def run_local(task, solution, timeout):
+def run_local(task, solution, timeout, target):
     with tempfile.TemporaryDirectory() as tmp:
         for path, name in task_files(task, solution):
             (Path(tmp) / name).parent.mkdir(exist_ok=True)
             shutil.copy(path, Path(tmp) / name)
-        env = {**os.environ, "CARGO_TARGET_DIR": str(ROOT / ".target")}
+        env = {**os.environ, "CARGO_TARGET_DIR": str(target)}
 
         def cargo(*args):
             return subprocess.run(["cargo", "test", *args], cwd=tmp, env=env,
@@ -57,7 +57,9 @@ def run_local(task, solution, timeout):
         return cargo("--test", "hidden")
 
 
-def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600) -> dict:
+def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600,
+          target: Path = ROOT / ".target") -> dict:
+    # `target` is the build directory for --local. Each sandbox container already has its own.
     expected = (task / "tests" / "hidden.rs").read_text(encoding="utf-8").count("#[test]")
 
     def result(status, passed=0, log=""):
@@ -72,7 +74,10 @@ def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600) -
             raise SystemExit("Sandbox not ready. Start Docker, then run:\n"
                              "  docker build -t soroban-eval -f sandbox/Dockerfile .")
     try:
-        run = (run_local if local else run_docker)(task, solution, timeout)
+        if local:
+            run = run_local(task, solution, timeout, target)
+        else:
+            run = run_docker(task, solution, timeout)
     except subprocess.TimeoutExpired:
         return result("timeout")
 
