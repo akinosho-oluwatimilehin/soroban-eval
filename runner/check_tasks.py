@@ -8,6 +8,17 @@ import sys
 
 from grade import ROOT, grade
 
+# Every task folder needs these, as docs/adding-a-task.md lists them.
+REQUIRED = (
+    "prompt.md",
+    "starter.rs",
+    "tests/hidden.rs",
+    "reference/lib.rs",
+    "broken/lib.rs",
+    "Cargo.toml",
+    "Cargo.lock",
+)
+
 
 def text(path):
     # Ignores line endings, which Git may change on Windows.
