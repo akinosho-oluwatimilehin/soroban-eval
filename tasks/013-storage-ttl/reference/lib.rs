@@ -33,7 +33,13 @@ impl Task {
     }
 
     pub fn get(env: Env, owner: Address, key: Symbol) -> Option<u64> {
-        todo!()
+        extend_instance(&env);
+        let k = Key::Note(owner, key);
+        let value = env.storage().persistent().get(&k);
+        if value.is_some() {
+            env.storage().persistent().extend_ttl(&k, THRESHOLD, EXTEND_TO);
+        }
+        value
     }
 
     pub fn remove(env: Env, owner: Address, key: Symbol) -> Result<(), Error> {
