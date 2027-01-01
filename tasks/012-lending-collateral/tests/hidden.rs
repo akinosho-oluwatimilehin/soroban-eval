@@ -152,3 +152,21 @@ fn withdraws_only_what_keeps_the_ratio() {
     t.c.withdraw(&t.user, &50);
     assert_eq!(t.coll.balance(&t.user), 1_000);
 }
+
+#[test]
+fn only_the_price_admin_sets_the_price() {
+    let t = deposited();
+    assert_eq!(t.c.try_set_price(&0), Err(Ok(Error::InvalidAmount)));
+    let invoke = MockAuthInvoke {
+        contract: &t.c.address,
+        fn_name: "set_price",
+        args: (10_000_000_i128,).into_val(&t.env),
+        sub_invokes: &[],
+    };
+    t.env.mock_auths(&[MockAuth { address: &t.admin, invoke: &invoke }]);
+    assert!(t.c.try_set_price(&10_000_000).is_err());
+    t.env.mock_auths(&[MockAuth { address: &t.price_admin, invoke: &invoke }]);
+    t.c.set_price(&10_000_000);
+    t.env.mock_all_auths();
+    assert_eq!(t.c.try_borrow(&t.user, &76), Err(Ok(Error::LimitExceeded)));
+}
