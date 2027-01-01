@@ -1,8 +1,26 @@
-"""Model providers. Each one takes (model, prompt) and returns the reply text."""
+"""Model providers. Each one takes (model, prompt) and returns (reply_text, usage)."""
+from __future__ import annotations
+
 import json, os, time, urllib.error, urllib.request
 
 
-def gemini(model: str, prompt: str) -> str:
+def extract_gemini_usage(data: dict) -> dict | None:
+    meta = data.get("usageMetadata")
+    if not isinstance(meta, dict):
+        return None
+    usage = {}
+    if "promptTokenCount" in meta:
+        usage["input_tokens"] = meta["promptTokenCount"]
+    if "candidatesTokenCount" in meta:
+        usage["output_tokens"] = meta["candidatesTokenCount"]
+    if "totalTokenCount" in meta:
+        usage["total_tokens"] = meta["totalTokenCount"]
+    elif "input_tokens" in usage or "output_tokens" in usage:
+        usage["total_tokens"] = usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
+    return usage or None
+
+
+def gemini(model: str, prompt: str) -> tuple[str, dict | None]:
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise SystemExit("Set the GEMINI_API_KEY environment variable first.")
@@ -29,7 +47,8 @@ def gemini(model: str, prompt: str) -> str:
         parts = data["candidates"][0]["content"]["parts"]
     except (KeyError, IndexError):
         raise SystemExit(f"Gemini returned no answer: {json.dumps(data)[:500]}")
-    return "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    return text, extract_gemini_usage(data)
 
 
 PROVIDERS = {"gemini": gemini}

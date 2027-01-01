@@ -35,9 +35,36 @@ def load_skill() -> str:
     return f"Use this reference on Stellar smart contracts.\n\n<reference>\n{text}\n</reference>\n\n"
 
 
+def token_totals(results: list) -> dict:
+    totals = {}
+    for model in sorted({r["model"] for r in results}):
+        mine = [r for r in results if r["model"] == model]
+        measured = [r["usage"] for r in mine if isinstance(r.get("usage"), dict)]
+        if measured:
+            inp = sum(u.get("input_tokens", 0) for u in measured)
+            out = sum(u.get("output_tokens", 0) for u in measured)
+            tot = sum(
+                u.get("total_tokens", u.get("input_tokens", 0) + u.get("output_tokens", 0))
+                for u in measured
+            )
+        else:
+            inp = out = tot = None
+        totals[model] = {
+            "input_tokens": inp,
+            "output_tokens": out,
+            "total_tokens": tot,
+            "measured_runs": len(measured),
+            "total_runs": len(mine),
+        }
+    return totals
+
+
 def summarise(results: list) -> str:
     def rate(rows):
         return f"{sum(r['status'] == 'pass' for r in rows)}/{len(rows)}" if rows else "-"
+
+    def fmt(n):
+        return "-" if n is None else str(n)
 
     lines = ["# Results", "",
              f"Passed runs / total runs. Updated {date.today()}. Stellar skill commit `{SKILL_COMMIT[:7]}`.",
@@ -49,6 +76,15 @@ def summarise(results: list) -> str:
             rows = mine if task.startswith("*") else [r for r in mine if r["task"] == task]
             cells = [rate([r for r in rows if r["condition"] == c]) for c in CONDITIONS]
             lines.append(f"| {model} | {task} | {cells[0]} | {cells[1]} |")
+
+    lines.extend(["", "## Token usage", "",
+                  "| Model | Input tokens | Output tokens | Total tokens | Measured runs |",
+                  "|---|---|---|---|---|"])
+    for model, t in token_totals(results).items():
+        lines.append(
+            f"| {model} | {fmt(t['input_tokens'])} | {fmt(t['output_tokens'])} "
+            f"| {fmt(t['total_tokens'])} | {t['measured_runs']}/{t['total_runs']} |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -80,14 +116,17 @@ def main():
         print(label, flush=True)
         start = time.monotonic()
         # A reply already on disk is graded again rather than requested again.
+        usage_file = out / "usage.json"
         if not (out / "reply.md").exists():
             try:
                 extra = skill if condition == "skill" else ""
-                reply = PROVIDERS[args.provider](model, extra + build_prompt(task))
+                reply, usage = PROVIDERS[args.provider](model, extra + build_prompt(task))
             except SystemExit as error:
                 stopped = str(error)  # usually the free limit: keep what we have
                 continue
             (out / "reply.md").write_text(reply, encoding="utf-8")
+            if usage is not None:
+                usage_file.write_text(json.dumps(usage, indent=2), encoding="utf-8")
             time.sleep(args.pause)
         code = extract_code((out / "reply.md").read_text(encoding="utf-8"))
         (out / "lib.rs").write_text(code, encoding="utf-8")
@@ -98,6 +137,8 @@ def main():
         # "error" and "timeout" may be our machine's fault, so they are retried next time.
         if outcome["status"] not in ("error", "timeout"):
             result = {"model": model, "condition": condition, "task": task.name, "run": n, **outcome}
+            if usage_file.exists():
+                result["usage"] = json.loads(usage_file.read_text(encoding="utf-8"))
             saved.write_text(json.dumps(result, indent=2), encoding="utf-8")
             results.append(result)
 
