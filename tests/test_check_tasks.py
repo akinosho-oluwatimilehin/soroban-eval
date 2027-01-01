@@ -61,6 +61,20 @@ class MissingFiles(unittest.TestCase):
         (self.tasks / "001-a").mkdir()
         self.assertEqual(missing_files(self.tasks / "001-a"), list(REQUIRED))
 
+    def test_other_tasks_are_still_checked(self):
+        make_task(self.tasks, "001-a")
+        make_task(self.tasks, "002-b", leave_out=["starter.rs"])
+        make_task(self.tasks, "003-c")
+        graded = []
+
+        def grader(task, solution, local=False):
+            graded.append(task.name)
+            return as_expected(task, solution)
+
+        _, problems = quietly(check, self.tasks, grader=grader)
+        self.assertEqual(problems, ["002-b: missing starter.rs"])
+        self.assertEqual(sorted(set(graded)), ["001-a", "003-c"])
+
 
 if __name__ == "__main__":
     unittest.main()
