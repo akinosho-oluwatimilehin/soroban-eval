@@ -3,6 +3,8 @@
 
     python runner/check_tasks.py            # in the sandbox
     python runner/check_tasks.py --local    # without Docker
+
+A task folder that lacks a required file is named, with the files it lacks, and is not graded.
 """
 import sys
 
