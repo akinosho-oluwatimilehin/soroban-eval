@@ -40,8 +40,6 @@ def run_docker(task, solution, timeout):
         raise
 
 def run_local(task, solution, timeout, target):
-
-def run_local(task, solution, timeout):
     if not shutil.which("stellar"):
         raise SystemExit("--local needs the Stellar CLI and the Wasm target:\n"
                          "  https://developers.stellar.org/docs/tools/cli\n"
