@@ -163,3 +163,26 @@ fn calls_extend_the_contract_instance() {
     t.c.put(&t.owner, &K, &1);
     assert_eq!(instance_lifetime(&t), first - 99 + 1_900);
 }
+
+#[test]
+fn removes_values() {
+    let t = setup();
+    assert_eq!(t.c.try_remove(&t.owner, &K), Err(Ok(Error::NotFound)));
+    t.c.put(&t.owner, &K, &7);
+    t.c.remove(&t.owner, &K);
+    assert_eq!(t.c.get(&t.owner, &K), None);
+    assert!(lifetimes(&t).is_empty());
+    assert_eq!(t.c.try_remove(&t.owner, &K), Err(Ok(Error::NotFound)));
+}
+
+#[test]
+fn requires_authorisation() {
+    let t = setup();
+    t.env.set_auths(&[]);
+    assert!(t.c.try_put(&t.owner, &K, &7).is_err());
+    t.env.mock_all_auths();
+    t.c.put(&t.owner, &K, &7);
+    t.env.set_auths(&[]);
+    assert!(t.c.try_remove(&t.owner, &K).is_err());
+    assert_eq!(t.c.get(&t.owner, &K), Some(7));
+}
