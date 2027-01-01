@@ -95,3 +95,10 @@ fn keys_and_owners_are_separate() {
     assert_eq!(t.c.get(&other, &K), Some(3));
     assert_eq!(lifetimes(&t), [1_100, 1_100, 1_100]);
 }
+
+#[test]
+fn a_new_entry_lives_for_the_extension() {
+    let t = setup();
+    t.c.put(&t.owner, &K, &7);
+    assert_eq!(lifetimes(&t), [1_100]);
+}
