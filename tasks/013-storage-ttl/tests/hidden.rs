@@ -82,3 +82,16 @@ fn stores_and_reads_values() {
     t.c.put(&t.owner, &K, &8);
     assert_eq!(t.c.get(&t.owner, &K), Some(8));
 }
+
+#[test]
+fn keys_and_owners_are_separate() {
+    let t = setup();
+    let other = Address::generate(&t.env);
+    t.c.put(&t.owner, &K, &1);
+    t.c.put(&t.owner, &symbol_short!("other"), &2);
+    t.c.put(&other, &K, &3);
+    assert_eq!(t.c.get(&t.owner, &K), Some(1));
+    assert_eq!(t.c.get(&t.owner, &symbol_short!("other")), Some(2));
+    assert_eq!(t.c.get(&other, &K), Some(3));
+    assert_eq!(lifetimes(&t), [1_100, 1_100, 1_100]);
+}
