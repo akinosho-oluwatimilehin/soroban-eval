@@ -144,7 +144,15 @@ impl Task {
     }
 
     pub fn liquidate(env: Env, liquidator: Address, user: Address) -> Result<(), Error> {
-        todo!()
+        liquidator.require_auth();
+        let p = load(&env, &user);
+        if p.debt == 0 || within(&env, &p, LIQUIDATION_BPS) {
+            return Err(Error::Healthy);
+        }
+        move_tokens(&env, Key::Debt, &liquidator, &env.current_contract_address(), p.debt);
+        move_tokens(&env, Key::Collateral, &env.current_contract_address(), &liquidator, p.collateral);
+        save(&env, &user, &Position::default());
+        Ok(())
     }
 
     pub fn collateral(env: Env, user: Address) -> i128 {
