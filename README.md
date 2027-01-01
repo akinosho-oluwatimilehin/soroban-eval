@@ -35,6 +35,12 @@ Runs every task 3 times, with and without the [Stellar skill](https://github.com
 and writes the scores to `RESULTS.md`. Run it again to continue after a rate limit. Needs Git.
 Delete `results/benchmark/` to start afresh, for example after changing a task.
 
+To draw the saved results as a chart:
+
+    python runner/chart.py
+
+It writes `results.svg`: a bar for each task with and without the skill, labelled with passed runs / total runs.
+
 ## Safety
 Model-written code runs in a container with no network and limited memory and processes.
 `--local` skips the sandbox: use it only on code you trust.
