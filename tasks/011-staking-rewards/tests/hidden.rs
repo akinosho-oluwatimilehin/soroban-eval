@@ -156,3 +156,46 @@ fn rejects_amounts_that_are_not_positive() {
     assert_eq!(t.c.earned(&t.b), 0);
     assert_eq!(t.c.try_claim(&t.b), Err(Ok(Error::NothingToClaim)));
 }
+
+#[test]
+fn a_new_rate_applies_from_the_change() {
+    let t = funded();
+    t.c.stake(&t.a, &100);
+    at(&t, 1_100);
+    t.c.set_rate(&20);
+    at(&t, 1_200);
+    assert_eq!(t.c.earned(&t.a), 3_000);
+    t.c.set_rate(&0);
+    at(&t, 1_300);
+    assert_eq!(t.c.earned(&t.a), 3_000);
+}
+
+#[test]
+fn claims_are_limited_to_funded_rewards() {
+    let t = setup();
+    t.c.stake(&t.a, &100);
+    at(&t, 1_100);
+    t.c.fund(&999);
+    assert_eq!(t.reward.balance(&t.admin), 1_000_000 - 999);
+    assert_eq!(t.reward.balance(&t.c.address), 999);
+    assert_eq!(t.c.try_claim(&t.a), Err(Ok(Error::InsufficientRewards)));
+    assert_eq!(t.c.earned(&t.a), 1_000);
+    assert_eq!(t.reward.balance(&t.a), 0);
+    t.c.fund(&1);
+    assert_eq!(t.c.claim(&t.a), 1_000);
+    assert_eq!(t.reward.balance(&t.c.address), 0);
+}
+
+#[test]
+fn requires_authorisation() {
+    let t = funded();
+    t.c.stake(&t.a, &100);
+    at(&t, 1_100);
+    t.env.set_auths(&[]);
+    assert!(t.c.try_fund(&10).is_err());
+    assert!(t.c.try_set_rate(&5).is_err());
+    assert!(t.c.try_stake(&t.b, &10).is_err());
+    assert!(t.c.try_unstake(&t.a, &10).is_err());
+    assert!(t.c.try_claim(&t.a).is_err());
+    assert_eq!(t.c.staked(&t.a), 100);
+}
