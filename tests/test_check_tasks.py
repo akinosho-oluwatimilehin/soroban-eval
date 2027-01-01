@@ -1,0 +1,53 @@
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "runner"))
+
+from check_tasks import REQUIRED, check, missing_files
+
+WANTED = {"reference/lib.rs": "pass", "broken/lib.rs": "fail", "starter.rs": "fail"}
+
+
+def make_task(tasks_dir, name, leave_out=()):
+    """A task folder with every required file except those in `leave_out`."""
+    task = tasks_dir / name
+    for file in REQUIRED:
+        if file not in leave_out:
+            (task / file).parent.mkdir(parents=True, exist_ok=True)
+            (task / file).write_text("same\n", encoding="utf-8")
+    task.mkdir(exist_ok=True)
+    return task
+
+
+def as_expected(task, solution, local=False):
+    """Stands in for the grader: every solution gets the status check_tasks wants."""
+    return {"status": WANTED[solution.relative_to(task).as_posix()], "passed": 0, "total": 0, "log": ""}
+
+
+def must_not_grade(task, solution, local=False):
+    raise AssertionError(f"graded {task.name} although files are missing")
+
+
+def quietly(function, *args, **kwargs):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return function(*args, **kwargs)
+
+
+class MissingFiles(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tasks = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_complete_task_misses_nothing(self):
+        self.assertEqual(missing_files(make_task(self.tasks, "001-a")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
