@@ -20,3 +20,14 @@ Users stake one token and earn a second token over time, shared in proportion to
   `InsufficientRewards` if it is more than the funded rewards not yet paid out. A failed claim
   pays nothing and keeps the user's rewards.
 - `staked(user)` returns the user's stake.
+
+How rewards are shared:
+
+- Time is the ledger timestamp, in seconds.
+- Over any period in which the total stake does not change, a user earns
+  `rate * seconds * their stake / total stake`.
+- Nobody earns for time before they staked. Seconds when nothing is staked pay nobody.
+- Rounding: a user's rewards are rounded down, so nobody is paid more than their exact share.
+  What rounding leaves over stays in the contract.
+
+You may assume every product in these formulas fits in an `i128`.
