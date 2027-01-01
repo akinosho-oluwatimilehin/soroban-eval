@@ -39,7 +39,8 @@ Delete `results/benchmark/` to start afresh, for example after changing a task.
 Add `--retry-compile-errors` to give a model one more try when its answer does not compile. It is
 shown the compiler's errors, never anything from the hidden tests. The scores after the retry get
 their own table, and the first-answer scores stay as they are. It also works on runs you already have.
-=======
+
+### Draw a chart
 To draw the saved results as a chart:
 
     python runner/chart.py
