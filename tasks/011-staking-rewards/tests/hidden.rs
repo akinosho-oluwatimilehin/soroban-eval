@@ -83,3 +83,17 @@ fn added_stake_earns_from_when_it_is_added() {
     assert_eq!(t.c.earned(&t.a), 1_250);
     assert_eq!(t.c.earned(&t.b), 750);
 }
+
+#[test]
+fn claiming_twice_pays_nothing_extra() {
+    let t = funded();
+    t.c.stake(&t.a, &100);
+    at(&t, 1_100);
+    assert_eq!(t.c.claim(&t.a), 1_000);
+    assert_eq!(t.c.try_claim(&t.a), Err(Ok(Error::NothingToClaim)));
+    assert_eq!(t.c.earned(&t.a), 0);
+    assert_eq!(t.reward.balance(&t.a), 1_000);
+    at(&t, 1_150);
+    assert_eq!(t.c.claim(&t.a), 500);
+    assert_eq!(t.reward.balance(&t.a), 1_500);
+}
