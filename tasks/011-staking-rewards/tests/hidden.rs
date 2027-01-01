@@ -1,0 +1,61 @@
+use solution::{Error, Task, TaskClient};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger},
+    token::{Client as TokenClient, StellarAssetClient},
+    Address, Env,
+};
+
+struct T {
+    env: Env,
+    c: TaskClient<'static>,
+    stake: TokenClient<'static>,
+    reward: TokenClient<'static>,
+    admin: Address,
+    a: Address,
+    b: Address,
+}
+
+/// Rate 10 reward tokens per second. Nothing funded yet. Each user holds 1000 stake tokens.
+fn setup() -> T {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(1_000);
+    let stake = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    let reward = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    let (admin, a, b) = (Address::generate(&env), Address::generate(&env), Address::generate(&env));
+    StellarAssetClient::new(&env, &reward).mint(&admin, &1_000_000);
+    for user in [&a, &b] {
+        StellarAssetClient::new(&env, &stake).mint(user, &1_000);
+    }
+    let id = env.register(Task, (admin.clone(), stake.clone(), reward.clone(), 10_i128));
+    T {
+        c: TaskClient::new(&env, &id),
+        stake: TokenClient::new(&env, &stake),
+        reward: TokenClient::new(&env, &reward),
+        env,
+        admin,
+        a,
+        b,
+    }
+}
+
+/// As `setup`, with 100 000 reward tokens funded.
+fn funded() -> T {
+    let t = setup();
+    t.c.fund(&100_000);
+    t
+}
+
+fn at(t: &T, time: u64) {
+    t.env.ledger().set_timestamp(time);
+}
+
+#[test]
+fn shares_by_amount_staked() {
+    let t = funded();
+    t.c.stake(&t.a, &100);
+    t.c.stake(&t.b, &300);
+    at(&t, 1_100);
+    assert_eq!(t.c.earned(&t.a), 250);
+    assert_eq!(t.c.earned(&t.b), 750);
+}
