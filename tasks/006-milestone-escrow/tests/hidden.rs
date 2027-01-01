@@ -118,6 +118,19 @@ fn deadline_boundary() {
 }
 
 #[test]
+fn create_rejects_overflowing_total() {
+    let t = setup();
+    assert_eq!(
+        t.c.try_create(&vec![&t.env, i128::MAX, 1], &5_000, &100),
+        Err(Ok(Error::InvalidAmount))
+    );
+    assert_eq!(
+        t.c.try_create(&vec![&t.env, i128::MAX / 2 + 1, i128::MAX / 2 + 1], &5_000, &100),
+        Err(Ok(Error::InvalidAmount))
+    );
+}
+
+#[test]
 fn requires_authorisation() {
     let t = setup();
     t.env.set_auths(&[]);
