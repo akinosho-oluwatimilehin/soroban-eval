@@ -85,3 +85,30 @@ fn borrowing_needs_supplied_tokens() {
     assert_eq!(t.c.try_borrow(&t.user, &1), Err(Ok(Error::NoLiquidity)));
     assert_eq!(t.c.debt(&t.user), 10);
 }
+
+#[test]
+fn liquidates_only_above_the_threshold() {
+    let t = deposited();
+    t.c.borrow(&t.user, &150);
+    assert_eq!(t.c.try_liquidate(&t.liquidator, &t.user), Err(Ok(Error::Healthy)));
+    // Value 187.5: the debt of 150 is exactly 80% of it.
+    t.c.set_price(&18_750_000);
+    assert_eq!(t.c.try_liquidate(&t.liquidator, &t.user), Err(Ok(Error::Healthy)));
+    assert_eq!(t.c.debt(&t.user), 150);
+    // A price one unit lower puts the debt just above 80%.
+    t.c.set_price(&18_749_999);
+    t.c.liquidate(&t.liquidator, &t.user);
+    assert_eq!(t.debt.balance(&t.liquidator), 10_000 - 150);
+    assert_eq!(t.coll.balance(&t.liquidator), 100);
+    assert_eq!(t.coll.balance(&t.c.address), 0);
+    assert_eq!(t.c.debt(&t.user), 0);
+    assert_eq!(t.c.collateral(&t.user), 0);
+}
+
+#[test]
+fn a_position_without_debt_is_never_liquidated() {
+    let t = deposited();
+    t.c.set_price(&1);
+    assert_eq!(t.c.try_liquidate(&t.liquidator, &t.user), Err(Ok(Error::Healthy)));
+    assert_eq!(t.c.collateral(&t.user), 100);
+}
