@@ -80,7 +80,15 @@ impl Task {
     }
 
     pub fn deposit(env: Env, user: Address, amount: i128) -> Result<(), Error> {
-        todo!()
+        user.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        move_tokens(&env, Key::Collateral, &user, &env.current_contract_address(), amount);
+        let mut p = load(&env, &user);
+        p.collateral += amount;
+        save(&env, &user, &p);
+        Ok(())
     }
 
     pub fn withdraw(env: Env, user: Address, amount: i128) -> Result<(), Error> {
@@ -100,10 +108,10 @@ impl Task {
     }
 
     pub fn collateral(env: Env, user: Address) -> i128 {
-        todo!()
+        load(&env, &user).collateral
     }
 
     pub fn debt(env: Env, user: Address) -> i128 {
-        todo!()
+        load(&env, &user).debt
     }
 }
