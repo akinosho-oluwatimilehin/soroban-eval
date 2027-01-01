@@ -70,3 +70,16 @@ fn a_later_staker_earns_nothing_for_earlier_time() {
     assert_eq!(t.c.earned(&t.a), 1_500);
     assert_eq!(t.c.earned(&t.b), 500);
 }
+
+#[test]
+fn added_stake_earns_from_when_it_is_added() {
+    let t = funded();
+    t.c.stake(&t.a, &100);
+    t.c.stake(&t.b, &100);
+    at(&t, 1_100);
+    t.c.stake(&t.a, &200);
+    assert_eq!(t.c.staked(&t.a), 300);
+    at(&t, 1_200);
+    assert_eq!(t.c.earned(&t.a), 1_250);
+    assert_eq!(t.c.earned(&t.b), 750);
+}
