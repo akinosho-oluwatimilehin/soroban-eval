@@ -123,3 +123,36 @@ fn time_with_nothing_staked_pays_nobody() {
     at(&t, 1_310);
     assert_eq!(t.c.earned(&t.b), 100);
 }
+
+#[test]
+fn unstaking_returns_tokens_and_keeps_rewards() {
+    let t = funded();
+    t.c.stake(&t.a, &100);
+    assert_eq!(t.stake.balance(&t.a), 900);
+    assert_eq!(t.stake.balance(&t.c.address), 100);
+    at(&t, 1_100);
+    t.c.unstake(&t.a, &50);
+    assert_eq!(t.stake.balance(&t.a), 950);
+    assert_eq!(t.c.staked(&t.a), 50);
+    assert_eq!(t.c.earned(&t.a), 1_000);
+    at(&t, 1_200);
+    assert_eq!(t.c.earned(&t.a), 2_000);
+    assert_eq!(t.c.try_unstake(&t.a, &51), Err(Ok(Error::InsufficientStake)));
+    t.c.unstake(&t.a, &50);
+    assert_eq!(t.c.staked(&t.a), 0);
+    assert_eq!(t.c.claim(&t.a), 2_000);
+}
+
+#[test]
+fn rejects_amounts_that_are_not_positive() {
+    let t = funded();
+    assert_eq!(t.c.try_stake(&t.a, &0), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.c.try_stake(&t.a, &-5), Err(Ok(Error::InvalidAmount)));
+    t.c.stake(&t.a, &10);
+    assert_eq!(t.c.try_unstake(&t.a, &0), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.c.try_fund(&0), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.c.try_set_rate(&-1), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.c.staked(&t.b), 0);
+    assert_eq!(t.c.earned(&t.b), 0);
+    assert_eq!(t.c.try_claim(&t.b), Err(Ok(Error::NothingToClaim)));
+}
