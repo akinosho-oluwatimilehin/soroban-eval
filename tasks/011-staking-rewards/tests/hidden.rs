@@ -97,3 +97,29 @@ fn claiming_twice_pays_nothing_extra() {
     assert_eq!(t.c.claim(&t.a), 500);
     assert_eq!(t.reward.balance(&t.a), 1_500);
 }
+
+#[test]
+fn rewards_are_rounded_down() {
+    let t = funded();
+    t.c.stake(&t.a, &1);
+    t.c.stake(&t.b, &2);
+    at(&t, 1_001);
+    assert_eq!(t.c.earned(&t.a), 3);
+    assert_eq!(t.c.earned(&t.b), 6);
+    assert_eq!(t.c.claim(&t.b), 6);
+}
+
+#[test]
+fn time_with_nothing_staked_pays_nobody() {
+    let t = funded();
+    at(&t, 1_100);
+    t.c.stake(&t.a, &100);
+    at(&t, 1_200);
+    assert_eq!(t.c.earned(&t.a), 1_000);
+    t.c.unstake(&t.a, &100);
+    at(&t, 1_300);
+    assert_eq!(t.c.earned(&t.a), 1_000);
+    t.c.stake(&t.b, &50);
+    at(&t, 1_310);
+    assert_eq!(t.c.earned(&t.b), 100);
+}
