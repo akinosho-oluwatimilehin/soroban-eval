@@ -33,12 +33,12 @@ Replies and results are saved under `results/`.
 
 Runs every task 3 times, with and without the [Stellar skill](https://github.com/stellar/stellar-dev-skill),
 and writes the scores to `RESULTS.md`. Run it again to continue after a rate limit. Needs Git.
+Delete `results/benchmark/` to start afresh, for example after changing a task.
 
+### Retry compile errors
 Add `--retry-compile-errors` to give a model one more try when its answer does not compile. It is
 shown the compiler's errors, never anything from the hidden tests. The scores after the retry get
 their own table, and the first-answer scores stay as they are. It also works on runs you already have.
-
-Delete `results/benchmark/` to start afresh, for example after changing a task.
 
 ## Safety
 Model-written code runs in a container with no network and limited memory and processes.

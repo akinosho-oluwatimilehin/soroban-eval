@@ -11,30 +11,27 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "soroban-eval"
 # Exit code 3 means the code did not compile.
 SCRIPT = "cargo test --offline --no-run || exit 3; cargo test --offline --test hidden"
-CONTRACT_SCRIPT = "cargo test --offline --quiet --no-run --lib || exit 3"
 # Constructs a contract never needs, but that could be used to cheat the grader.
 FORBIDDEN = [r"extern\s+crate\s+std", r"\binclude(_str|_bytes)?!", r"cfg\s*\(\s*test", r"\bstd::"]
 
 
-def task_files(task: Path, solution: Path, contract_only: bool = False):
+def task_files(task: Path, solution: Path):
     yield task / "Cargo.toml", "Cargo.toml"
     yield task / "Cargo.lock", "Cargo.lock"
-    if not contract_only:
-        yield task / "tests" / "hidden.rs", "tests/hidden.rs"
+    yield task / "tests" / "hidden.rs", "tests/hidden.rs"
     yield solution, "src/lib.rs"
 
 
-def run_docker(task, solution, timeout, contract_only=False):
+def run_docker(task, solution, timeout):
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w") as tar:
-        for path, name in task_files(task, solution, contract_only):
+        for path, name in task_files(task, solution):
             tar.add(path, arcname=name)
-    script = CONTRACT_SCRIPT if contract_only else SCRIPT
     name = f"soroban-eval-{uuid.uuid4().hex[:8]}"
     cmd = ["docker", "run", "--rm", "-i", "--name", name, "--network", "none",
            "--memory", "3g", "--cpus", "2", "--pids-limit", "512",
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-           IMAGE, "sh", "-c", f"mkdir /tmp/work && cd /tmp/work && tar xm && {{ {script}; }}"]
+           IMAGE, "sh", "-c", f"mkdir /tmp/work && cd /tmp/work && tar xm && {{ {SCRIPT}; }}"]
     try:
         return subprocess.run(cmd, input=archive.getvalue(), capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -42,9 +39,9 @@ def run_docker(task, solution, timeout, contract_only=False):
         raise
 
 
-def run_local(task, solution, timeout, contract_only=False):
+def run_local(task, solution, timeout):
     with tempfile.TemporaryDirectory() as tmp:
-        for path, name in task_files(task, solution, contract_only):
+        for path, name in task_files(task, solution):
             (Path(tmp) / name).parent.mkdir(exist_ok=True)
             shutil.copy(path, Path(tmp) / name)
         env = {**os.environ, "CARGO_TARGET_DIR": str(ROOT / ".target")}
@@ -53,11 +50,9 @@ def run_local(task, solution, timeout, contract_only=False):
             return subprocess.run(["cargo", "test", *args], cwd=tmp, env=env,
                                   capture_output=True, timeout=timeout)
 
-        build = cargo("--quiet", "--no-run", "--lib") if contract_only else cargo("--no-run")
+        build = cargo("--no-run")
         if build.returncode != 0:
             build.returncode = 3
-            return build
-        if contract_only:
             return build
         return cargo("--test", "hidden")
 
@@ -95,20 +90,23 @@ def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600) -
     return result("fail", passed, out[-3000:])
 
 
-def compile_errors(task: Path, solution: Path, local: bool = False, timeout: int = 600):
+def compile_errors(task: Path, solution: Path, local: bool = False):
     """What the compiler says about the contract alone, for showing to the model.
 
-    The log from grade() can quote the hidden tests, because they are compiled there too. Here they
-    are not part of the build at all. Returns "" if the contract compiles without them, and None if
-    the compiler could not be run.
+    The log from grade() can quote the hidden tests, because they are compiled there too. So this
+    grades against a copy of the task whose test file is empty. Returns "" if the contract compiles
+    that way, and None if the compiler could not finish.
     """
-    try:
-        run = (run_local if local else run_docker)(task, solution, timeout, contract_only=True)
-    except subprocess.TimeoutExpired:
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp)
+        for name in ("Cargo.toml", "Cargo.lock"):
+            shutil.copy(task / name, copy / name)
+        (copy / "tests").mkdir()
+        (copy / "tests" / "hidden.rs").write_text("", encoding="utf-8")
+        outcome = grade(copy, solution, local=local)
+    if outcome["status"] in ("error", "timeout"):
         return None
-    if run.returncode not in (0, 3):
-        return None
-    return run.stderr.decode("utf-8", "replace") if run.returncode == 3 else ""
+    return outcome["log"] if outcome["status"] == "compile_error" else ""
 
 
 if __name__ == "__main__":

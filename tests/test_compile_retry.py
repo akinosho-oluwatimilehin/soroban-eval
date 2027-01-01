@@ -18,21 +18,25 @@ from grade import ROOT, compile_errors
 class CompileErrors(unittest.TestCase):
     task = ROOT / "tasks" / "001-timelock-vault"
 
-    def run_with(self, code, **kwargs):
-        done = subprocess.CompletedProcess([], code, b"", b"error[E0425]")
-        with mock.patch("subprocess.run", return_value=done, **kwargs) as self.run:
+    def run_with(self, code, out=b"", **kwargs):
+        done = subprocess.CompletedProcess([], code, out, b"error[E0425]")
+        # grade() first asks Docker whether the image exists.
+        kwargs.setdefault("side_effect", [subprocess.CompletedProcess([], 0), done])
+        with mock.patch("subprocess.run", **kwargs) as self.run:
             return compile_errors(self.task, self.task / "starter.rs")
 
-    def test_hidden_tests_are_not_in_the_build(self):
+    def test_hidden_tests_are_empty_in_the_build(self):
         self.assertEqual(self.run_with(3), "error[E0425]")
         sent = self.run.call_args.kwargs["input"]
         with tarfile.open(fileobj=io.BytesIO(sent)) as tar:
-            self.assertEqual(sorted(tar.getnames()), ["Cargo.lock", "Cargo.toml", "src/lib.rs"])
+            self.assertEqual(tar.extractfile("tests/hidden.rs").read(), b"")
+            self.assertIn(b"no_std", tar.extractfile("src/lib.rs").read())
 
     def test_tells_success_from_a_sandbox_problem(self):
-        self.assertEqual(self.run_with(0), "")
+        self.assertEqual(self.run_with(0, b"test result: ok. 0 passed"), "")
         self.assertIsNone(self.run_with(125))
-        self.assertIsNone(self.run_with(0, side_effect=subprocess.TimeoutExpired("docker", 1)))
+        ready, late = subprocess.CompletedProcess([], 0), subprocess.TimeoutExpired("docker", 1)
+        self.assertIsNone(self.run_with(0, side_effect=[ready, late, ready]))  # the last is `docker kill`
 
 
 class RetryCompileErrors(unittest.TestCase):
@@ -49,12 +53,12 @@ class RetryCompileErrors(unittest.TestCase):
         (task / "starter.rs").write_text("STARTER", encoding="utf-8")
         self.prompts, self.errors = [], "error: lib.rs is wrong"
 
-    def grade(self, task, solution, local):
+    def grade(self, task, solution, local, **kwargs):
         good = "good" in solution.read_text(encoding="utf-8")
         return {"status": "pass" if good else "compile_error", "passed": int(good), "total": 1,
                 "log": "" if good else "error in HIDDEN TEST"}
 
-    def benchmark(self, *replies, flags=("--retry-compile-errors",)):
+    def benchmark(self, *replies, flags=("--retry-compile-errors",), repeats="1"):
         """Each reply is a text, or an exception to raise."""
         replies = iter(replies)
 
@@ -65,7 +69,7 @@ class RetryCompileErrors(unittest.TestCase):
                 raise reply
             return reply
 
-        argv = ["benchmark.py", "--provider", "fake", "--models", "m", "--repeats", "1", "--pause", "0", *flags]
+        argv = ["benchmark.py", "--provider", "fake", "--models", "m", "--repeats", repeats, "--pause", "0", *flags]
         with mock.patch.dict(benchmark.PROVIDERS, {"fake": provider}), \
                 mock.patch.multiple(benchmark, ROOT=self.root, CONDITIONS=["plain"], grade=self.grade,
                                     load_skill=lambda: "", compile_errors=lambda *a, **k: self.errors), \
@@ -123,6 +127,12 @@ class RetryCompileErrors(unittest.TestCase):
         self.assertNotIn("retry", self.benchmark(self.BAD, SystemExit("rate limit")))
         self.assertEqual(self.benchmark(self.GOOD)["retry"]["status"], "pass")
         self.assertEqual(len(self.prompts), 3)
+
+    def test_waits_until_every_run_has_a_first_answer(self):
+        limit = SystemExit("rate limit")
+        self.assertNotIn("retry", self.benchmark(self.BAD, limit, repeats="2"))
+        self.assertEqual(len(self.prompts), 2)  # no retry after the limit was reached
+        self.assertEqual(self.benchmark(self.GOOD, self.GOOD, repeats="2")["retry"]["status"], "pass")
 
     def test_works_on_runs_made_without_it(self):
         self.benchmark(self.BAD, flags=())

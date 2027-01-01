@@ -16,7 +16,7 @@
 
 ## The optional retry
 With `benchmark.py --retry-compile-errors`, a model whose answer is a `compile_error` gets one more
-try. The contract is compiled again without the hidden tests, and only those errors are sent back.
+try. The contract is compiled again with an empty test file, and only those errors are sent back.
 If it compiles on its own, for example because a function was renamed, there is nothing that can be
 shown, so there is no retry. The first answer and the retry are scored in separate tables.
 

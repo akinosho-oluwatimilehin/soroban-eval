@@ -2,8 +2,8 @@
 """Run every task several times, with and without the Stellar skill, and score the results.
 
     python runner/benchmark.py --models gemini-3.5-flash-lite
+    python runner/benchmark.py --models gemini-3.5-flash-lite --retry-compile-errors
     python runner/benchmark.py --models gemini-3.5-flash-lite gemini-3.8-flash --repeats 5
-    python runner/benchmark.py --retry-compile-errors
 
 Finished runs are kept, so running the same command again carries on where it stopped.
 """
@@ -36,6 +36,54 @@ def load_skill() -> str:
     return f"Use this reference on Stellar smart contracts.\n\n<reference>\n{text}\n</reference>\n\n"
 
 
+def retry_compile_errors(jobs: list, results: list, skill: str, provider, pause: float, local: bool):
+    """Show each model its compiler errors once, and grade the second answer.
+
+    This runs after the first answers and is stored under "retry", so it never changes their scores.
+    """
+    scored = {(r["model"], r["condition"], r["task"], r["run"]): r for r in results}
+    todo = []
+    for model, condition, task, n in jobs:
+        out = ROOT / "results" / "benchmark" / model / condition / task.name / f"run-{n}"
+        result = scored.get((model, condition, task.name, n))
+        if not result and not (out / "reply.md").exists():
+            print("Compile errors are retried once every run has a first answer.")
+            return
+        if result and result["status"] == "compile_error" and "retry" not in result:
+            todo.append((model, condition, task, out, result))
+
+    for i, (model, condition, task, out, result) in enumerate(todo, 1):
+        print(f"[retry {i}/{len(todo)}] {model} {condition:5} {task.name} run {result['run']}", flush=True)
+        folder = out / "retry"
+        folder.mkdir(exist_ok=True)
+        if not (folder / "reply.md").exists():
+            errors = compile_errors(task, out / "lib.rs", local=local)
+            if errors is None:
+                continue  # may be our machine's fault, so it is tried again next time
+            if not errors:
+                # Only the hidden tests did not compile against it, and those are never shown.
+                result["retry"] = {"asked": False}
+                (out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+                continue
+            prompt = (skill if condition == "skill" else "") + build_prompt(task)
+            code = (out / "lib.rs").read_text(encoding="utf-8")
+            time.sleep(pause)
+            try:
+                reply = provider(model, build_retry_prompt(prompt, code, errors))
+            except SystemExit as error:
+                print(f"Retries stopped early: {error}\nRun the same command later to continue.")
+                return
+            (folder / "reply.md").write_text(reply, encoding="utf-8")
+        code = extract_code((folder / "reply.md").read_text(encoding="utf-8"))
+        (folder / "lib.rs").write_text(code, encoding="utf-8")
+        outcome = grade(task, folder / "lib.rs", local=local)
+        (folder / "log.txt").write_text(outcome.pop("log"), encoding="utf-8")
+        print(f"      {outcome['status']} {outcome['passed']}/{outcome['total']}", flush=True)
+        if outcome["status"] not in ("error", "timeout"):
+            result["retry"] = {"asked": True, **outcome}
+            (out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+
+
 def table(results: list) -> list:
     def rate(rows):
         return f"{sum(r['status'] == 'pass' for r in rows)}/{len(rows)}" if rows else "-"
@@ -66,44 +114,14 @@ def summarise(results: list) -> str:
     return "\n".join(lines) + "\n"
 
 
-def grade_reply(task, folder, local: bool) -> dict:
-    """Grade the reply saved in `folder`, and save the code and log next to it."""
-    code = extract_code((folder / "reply.md").read_text(encoding="utf-8"))
-    (folder / "lib.rs").write_text(code, encoding="utf-8")
-    start = time.monotonic()
-    outcome = grade(task, folder / "lib.rs", local=local)
-    (folder / "log.txt").write_text(outcome.pop("log"), encoding="utf-8")
-    print(f"      {outcome['status']} {outcome['passed']}/{outcome['total']}"
-          f" in {time.monotonic() - start:.0f}s", flush=True)
-    return outcome
-
-
-def retry_once(task, out, prompt: str, request, local: bool):
-    """Show the model its compiler errors and grade the second answer. None means not finished."""
-    folder = out / "retry"
-    folder.mkdir(exist_ok=True)
-    if not (folder / "reply.md").exists():
-        errors = compile_errors(task, out / "lib.rs", local=local)
-        if errors is None:
-            return None
-        if not errors:
-            # Only the hidden tests failed to compile against it, and those are never shown.
-            return {"asked": False}
-        code = (out / "lib.rs").read_text(encoding="utf-8")
-        if not request(build_retry_prompt(prompt, code, errors), folder / "reply.md"):
-            return None
-    outcome = grade_reply(task, folder, local)
-    return None if outcome["status"] in ("error", "timeout") else {"asked": True, **outcome}
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--models", nargs="+", default=["gemini-3.5-flash-lite"])
+    parser.add_argument("--retry-compile-errors", action="store_true",
+                        help="show the model its compiler errors once, and report that separately")
     parser.add_argument("--provider", default="gemini", choices=PROVIDERS)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--pause", type=float, default=10, help="seconds between model calls")
-    parser.add_argument("--retry-compile-errors", action="store_true",
-                        help="show the model its compiler errors once, and report that separately")
     parser.add_argument("--local", action="store_true", help="no sandbox: trusted code only")
     args = parser.parse_args()
 
@@ -113,51 +131,43 @@ def main():
             for m in args.models for t in tasks for c in CONDITIONS]
     results, stopped = [], None
 
-    def request(prompt: str, file) -> bool:
-        """Ask the model and save its reply. Returns False once calls have to stop."""
-        nonlocal stopped
-        if stopped:
-            return False
-        try:
-            reply = PROVIDERS[args.provider](model, prompt)
-        except SystemExit as error:
-            stopped = str(error)  # usually the free limit: keep what we have
-            return False
-        file.write_text(reply, encoding="utf-8")
-        time.sleep(args.pause)
-        return True
-
     for i, (model, condition, task, n) in enumerate(jobs, 1):
         out = ROOT / "results" / "benchmark" / model / condition / task.name / f"run-{n}"
         saved = out / "result.json"
         label = f"[{i}/{len(jobs)}] {model} {condition:5} {task.name} run {n}"
-        prompt = (skill if condition == "skill" else "") + build_prompt(task)
         if saved.exists():
-            result = json.loads(saved.read_text(encoding="utf-8"))
-        elif stopped:
+            results.append(json.loads(saved.read_text(encoding="utf-8")))
             continue
-        else:
-            out.mkdir(parents=True, exist_ok=True)
-            print(label, flush=True)
-            # A reply already on disk is graded again rather than requested again.
-            if not (out / "reply.md").exists() and not request(prompt, out / "reply.md"):
+        if stopped:
+            continue
+        out.mkdir(parents=True, exist_ok=True)
+        print(label, flush=True)
+        start = time.monotonic()
+        # A reply already on disk is graded again rather than requested again.
+        if not (out / "reply.md").exists():
+            try:
+                extra = skill if condition == "skill" else ""
+                reply = PROVIDERS[args.provider](model, extra + build_prompt(task))
+            except SystemExit as error:
+                stopped = str(error)  # usually the free limit: keep what we have
                 continue
-            outcome = grade_reply(task, out, args.local)
-            # "error" and "timeout" may be our machine's fault, so they are retried next time.
-            if outcome["status"] in ("error", "timeout"):
-                continue
+            (out / "reply.md").write_text(reply, encoding="utf-8")
+            time.sleep(args.pause)
+        code = extract_code((out / "reply.md").read_text(encoding="utf-8"))
+        (out / "lib.rs").write_text(code, encoding="utf-8")
+        outcome = grade(task, out / "lib.rs", local=args.local)
+        (out / "log.txt").write_text(outcome.pop("log"), encoding="utf-8")
+        print(f"      {outcome['status']} {outcome['passed']}/{outcome['total']}"
+              f" in {time.monotonic() - start:.0f}s", flush=True)
+        # "error" and "timeout" may be our machine's fault, so they are retried next time.
+        if outcome["status"] not in ("error", "timeout"):
             result = {"model": model, "condition": condition, "task": task.name, "run": n, **outcome}
             saved.write_text(json.dumps(result, indent=2), encoding="utf-8")
-        if (args.retry_compile_errors and not stopped
-                and result["status"] == "compile_error" and "retry" not in result):
-            print(f"{label}: retry with compiler errors", flush=True)
-            retry = retry_once(task, out, prompt, request, args.local)
-            if retry:
-                result["retry"] = retry  # kept apart, so the first answer's score never changes
-                saved.write_text(json.dumps(result, indent=2), encoding="utf-8")
-        results.append(result)
+            results.append(result)
 
     if results:
+        if args.retry_compile_errors:
+            retry_compile_errors(jobs, results, skill, PROVIDERS[args.provider], args.pause, args.local)
         (ROOT / "RESULTS.md").write_text(summarise(results), encoding="utf-8")
         print(f"\n{len(results)}/{len(jobs)} runs scored. Table saved to RESULTS.md")
     if stopped:
