@@ -59,3 +59,14 @@ fn shares_by_amount_staked() {
     assert_eq!(t.c.earned(&t.a), 250);
     assert_eq!(t.c.earned(&t.b), 750);
 }
+
+#[test]
+fn a_later_staker_earns_nothing_for_earlier_time() {
+    let t = funded();
+    t.c.stake(&t.a, &100);
+    at(&t, 1_100);
+    t.c.stake(&t.b, &100);
+    at(&t, 1_200);
+    assert_eq!(t.c.earned(&t.a), 1_500);
+    assert_eq!(t.c.earned(&t.b), 500);
+}
