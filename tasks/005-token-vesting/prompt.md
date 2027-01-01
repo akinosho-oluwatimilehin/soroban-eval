@@ -20,4 +20,4 @@ An admin locks tokens that are released to a beneficiary over time.
   The amount vested at that moment stays claimable by the beneficiary, and `vested()` returns
   that amount from then on.
 
-You may assume `total * (end - start)` fits in an `i128`.
+`vested()` must not overflow even when `total * (timestamp - start)` exceeds `i128::MAX`.

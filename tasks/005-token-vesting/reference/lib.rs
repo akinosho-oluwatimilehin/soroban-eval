@@ -56,7 +56,12 @@ fn released(env: &Env, s: &Schedule) -> i128 {
     } else if now >= s.end {
         s.total
     } else {
-        s.total * (now - s.start) as i128 / (s.end - s.start) as i128
+        let total = s.total as u128;
+        let elapsed = (now - s.start) as u128;
+        let duration = (s.end - s.start) as u128;
+        let q = total / duration;
+        let r = total % duration;
+        (q * elapsed + (r * elapsed) / duration) as i128
     }
 }
 

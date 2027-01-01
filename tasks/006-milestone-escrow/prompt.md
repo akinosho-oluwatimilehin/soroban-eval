@@ -5,10 +5,10 @@ A client pays a worker in milestones. An arbiter settles disputes.
 
 - `__constructor(client, worker, arbiter, token)` stores them.
 - `create(amounts, deadline, review_period)`: only the client authorises it. It can succeed only
-  once (`AlreadyCreated`). `amounts` must not be empty and every amount must be above zero
-  (`InvalidAmount`). `deadline` must be later than the ledger timestamp (`InvalidTime`), and
-  `review_period` above zero (`InvalidTime`). It moves the sum of `amounts` from the client
-  into the contract.
+  once (`AlreadyCreated`). `amounts` must not be empty, every amount must be above zero, and their
+  sum must not overflow `i128` (`InvalidAmount`). `deadline` must be later than the ledger timestamp
+  (`InvalidTime`), and `review_period` above zero (`InvalidTime`). It moves the sum of `amounts`
+  from the client into the contract.
 
 Milestones are numbered from 0. Every function below fails with `NotFound` if the milestone does
 not exist, and with `WrongState` if the milestone is not in a state that allows the action.

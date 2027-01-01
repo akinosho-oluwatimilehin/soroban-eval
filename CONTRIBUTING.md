@@ -12,7 +12,7 @@ You need Python 3.10+, Git and Docker.
 You do not need an API key unless you are working on model providers.
 
 ## Making a change
-1. Pick an open issue and comment on it before you start. For Drips Wave issues, apply through Drips and wait to be assigned.
+1. Pick an open issue and comment on it before you start.
 2. Fork the repository and create a branch.
 3. Keep each pull request to one change.
 4. Run the commands above, then open the pull request and link the issue.

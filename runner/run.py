@@ -11,6 +11,8 @@ from pathlib import Path
 from grade import ROOT, grade
 from providers import PROVIDERS
 
+MAX_ERRORS = 10_000  # characters: the first errors matter most
+
 
 def build_prompt(task: Path) -> str:
     # Only the description and starter code. The model never sees the hidden tests.
@@ -18,6 +20,13 @@ def build_prompt(task: Path) -> str:
     starter = (task / "starter.rs").read_text(encoding="utf-8")
     return (f"{description}\nStarter `lib.rs` (soroban-sdk 30.1.0):\n\n```rust\n{starter}```\n\n"
             "Reply with the complete `lib.rs` in a single rust code block.")
+
+
+def build_retry_prompt(prompt: str, code: str, errors: str) -> str:
+    # `errors` must come from compile_errors(), which never sees the hidden tests.
+    return (f"{prompt}\n\nYour previous answer was:\n\n```rust\n{code}\n```\n\n"
+            f"It did not compile. The compiler said:\n\n```\n{errors[:MAX_ERRORS]}\n```\n\n"
+            "Fix it. Reply with the complete `lib.rs` in a single rust code block.")
 
 
 def extract_code(reply: str) -> str:

@@ -77,15 +77,20 @@ impl Task {
         if env.storage().instance().has(&Key::Terms) {
             return Err(Error::AlreadyCreated);
         }
-        if amounts.is_empty() || amounts.iter().any(|a| a <= 0) {
+        if amounts.is_empty() {
             return Err(Error::InvalidAmount);
+        }
+        let mut total = 0i128;
+        for amount in amounts.iter() {
+            if amount <= 0 {
+                return Err(Error::InvalidAmount);
+            }
+            total = total.checked_add(amount).ok_or(Error::InvalidAmount)?;
         }
         if deadline <= env.ledger().timestamp() || review_period == 0 {
             return Err(Error::InvalidTime);
         }
-        let mut total = 0i128;
         for (id, amount) in amounts.iter().enumerate() {
-            total += amount;
             save(&env, id as u32, &Milestone { amount, state: State::Pending, submitted_at: 0 });
         }
         env.storage().instance().set(&Key::Terms, &(deadline, review_period));
