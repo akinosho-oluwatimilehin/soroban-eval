@@ -44,6 +44,23 @@ class Summary(unittest.TestCase):
                 for c, s in [("plain", "pass"), ("plain", "fail"), ("skill", "pass")]]
         self.assertIn("| m | t | 1/2 | 1/1 |", summarise(rows))
 
+    def test_counts_failure_reasons_per_model_and_condition(self):
+        rows = [
+            {"model": "m1", "task": "t1", "condition": "plain", "status": "pass"},
+            {"model": "m1", "task": "t1", "condition": "plain", "status": "compile_error"},
+            {"model": "m1", "task": "t2", "condition": "plain", "status": "compile_error"},
+            {"model": "m1", "task": "t2", "condition": "plain", "status": "fail"},
+            {"model": "m1", "task": "t1", "condition": "skill", "status": "fail"},
+            {"model": "m1", "task": "t2", "condition": "skill", "status": "rejected"},
+            {"model": "m2", "task": "t1", "condition": "plain", "status": "rejected"},
+        ]
+        summary = summarise(rows)
+        self.assertIn("## Failure reasons", summary)
+        self.assertIn("| m1 | Without skill | 2 | 1 | 0 |", summary)
+        self.assertIn("| m1 | With skill | 0 | 1 | 1 |", summary)
+        self.assertIn("| m2 | Without skill | 0 | 0 | 1 |", summary)
+        self.assertIn("| m2 | With skill | 0 | 0 | 0 |", summary)
+
 
 if __name__ == "__main__":
     unittest.main()

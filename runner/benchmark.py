@@ -17,6 +17,7 @@ SKILL_REPO = "https://github.com/stellar/stellar-dev-skill"
 SKILL_COMMIT = "d6062d6b9c151625dbe1d8adfca863cf76939b64"  # pinned so results can be repeated
 SKILL_FILES = ["SKILL.md", "development.md", "security.md"]
 CONDITIONS = ["plain", "skill"]
+CONDITION_LABELS = {"plain": "Without skill", "skill": "With skill"}
 
 
 def load_skill() -> str:
@@ -49,6 +50,20 @@ def summarise(results: list) -> str:
             rows = mine if task.startswith("*") else [r for r in mine if r["task"] == task]
             cells = [rate([r for r in rows if r["condition"] == c]) for c in CONDITIONS]
             lines.append(f"| {model} | {task} | {cells[0]} | {cells[1]} |")
+
+    lines.extend(["", "## Failure reasons", "",
+                  "| Model | Condition | Compile errors | Test failures | Rejections |",
+                  "|---|---|---|---|---|"])
+    for model in sorted({r["model"] for r in results}):
+        mine = [r for r in results if r["model"] == model]
+        for condition in CONDITIONS:
+            rows = [r for r in mine if r["condition"] == condition]
+            compile_errors = sum(r["status"] == "compile_error" for r in rows)
+            test_failures = sum(r["status"] == "fail" for r in rows)
+            rejections = sum(r["status"] == "rejected" for r in rows)
+            lines.append(
+                f"| {model} | {CONDITION_LABELS[condition]} | {compile_errors} | {test_failures} | {rejections} |"
+            )
     return "\n".join(lines) + "\n"
 
 
