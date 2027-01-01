@@ -106,6 +106,25 @@ def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600,
     return result("fail", passed, out[-3000:])
 
 
+def compile_errors(task: Path, solution: Path, local: bool = False):
+    """What the compiler says about the contract alone, for showing to the model.
+
+    The log from grade() can quote the hidden tests, because they are compiled there too. So this
+    grades against a copy of the task whose test file is empty. Returns "" if the contract compiles
+    that way, and None if the compiler could not finish.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp)
+        for name in ("Cargo.toml", "Cargo.lock"):
+            shutil.copy(task / name, copy / name)
+        (copy / "tests").mkdir()
+        (copy / "tests" / "hidden.rs").write_text("", encoding="utf-8")
+        outcome = grade(copy, solution, local=local)
+    if outcome["status"] in ("error", "timeout"):
+        return None
+    return outcome["log"] if outcome["status"] == "compile_error" else ""
+
+
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if a != "--local"]
     if len(args) != 2:
