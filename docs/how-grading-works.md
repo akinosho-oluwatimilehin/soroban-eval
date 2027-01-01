@@ -14,6 +14,12 @@
 | `rejected` | It used something that is not allowed |
 | `timeout`, `error` | Not scored; retried on the next benchmark run |
 
+## The optional retry
+With `benchmark.py --retry-compile-errors`, a model whose answer is a `compile_error` gets one more
+try. The contract is compiled again without the hidden tests, and only those errors are sent back.
+If it compiles on its own, for example because a function was renamed, there is nothing that can be
+shown, so there is no retry. The first answer and the retry are scored in separate tables.
+
 ## Limits of the results
 - Tests check behaviour. They are not a security audit.
 - The tests are public in this repository, so a model could have seen them in training.
