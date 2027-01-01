@@ -112,3 +112,43 @@ fn a_position_without_debt_is_never_liquidated() {
     assert_eq!(t.c.try_liquidate(&t.liquidator, &t.user), Err(Ok(Error::Healthy)));
     assert_eq!(t.c.collateral(&t.user), 100);
 }
+
+#[test]
+fn a_lower_price_lowers_the_limit() {
+    let t = deposited();
+    t.c.set_price(&10_000_000);
+    assert_eq!(t.c.try_borrow(&t.user, &76), Err(Ok(Error::LimitExceeded)));
+    t.c.borrow(&t.user, &75);
+    assert_eq!(t.c.debt(&t.user), 75);
+}
+
+#[test]
+fn repays_part_or_all_of_the_debt() {
+    let t = deposited();
+    t.c.borrow(&t.user, &100);
+    t.c.repay(&t.user, &40);
+    assert_eq!(t.c.debt(&t.user), 60);
+    assert_eq!(t.debt.balance(&t.user), 60);
+    assert_eq!(t.debt.balance(&t.c.address), 940);
+    assert_eq!(t.c.try_repay(&t.user, &61), Err(Ok(Error::RepayTooMuch)));
+    assert_eq!(t.c.try_repay(&t.user, &0), Err(Ok(Error::InvalidAmount)));
+    t.c.repay(&t.user, &60);
+    assert_eq!(t.c.debt(&t.user), 0);
+}
+
+#[test]
+fn withdraws_only_what_keeps_the_ratio() {
+    let t = deposited();
+    t.c.borrow(&t.user, &150);
+    assert_eq!(t.c.try_withdraw(&t.user, &1), Err(Ok(Error::LimitExceeded)));
+    t.c.repay(&t.user, &75);
+    t.c.withdraw(&t.user, &50);
+    assert_eq!(t.c.collateral(&t.user), 50);
+    assert_eq!(t.coll.balance(&t.user), 950);
+    assert_eq!(t.c.try_withdraw(&t.user, &1), Err(Ok(Error::LimitExceeded)));
+    assert_eq!(t.c.try_withdraw(&t.user, &51), Err(Ok(Error::InsufficientCollateral)));
+    assert_eq!(t.c.try_withdraw(&t.user, &0), Err(Ok(Error::InvalidAmount)));
+    t.c.repay(&t.user, &75);
+    t.c.withdraw(&t.user, &50);
+    assert_eq!(t.coll.balance(&t.user), 1_000);
+}
