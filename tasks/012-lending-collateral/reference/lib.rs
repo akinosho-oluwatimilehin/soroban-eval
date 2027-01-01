@@ -1,0 +1,109 @@
+#![no_std]
+use soroban_sdk::{contract, contracterror, contractimpl, contracttype, token, Address, Env};
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum Error {
+    InvalidAmount = 1,
+    InsufficientCollateral = 2,
+    LimitExceeded = 3,
+    NoLiquidity = 4,
+    RepayTooMuch = 5,
+    Healthy = 6,
+}
+
+#[contract]
+pub struct Task;
+
+#[contracttype]
+enum Key { Admin, PriceAdmin, Collateral, Debt, Price, Position(Address) }
+
+#[contracttype]
+#[derive(Clone, Default)]
+struct Position { collateral: i128, debt: i128 }
+
+const PRICE_SCALE: i128 = 10_000_000;
+const MAX_BORROW_BPS: i128 = 7_500;
+const LIQUIDATION_BPS: i128 = 8_000;
+
+fn get<V: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, key: Key) -> V {
+    env.storage().instance().get(&key).unwrap()
+}
+
+fn load(env: &Env, user: &Address) -> Position {
+    env.storage().persistent().get(&Key::Position(user.clone())).unwrap_or_default()
+}
+
+fn save(env: &Env, user: &Address, p: &Position) {
+    env.storage().persistent().set(&Key::Position(user.clone()), p);
+}
+
+/// Whether `debt` is at most `bps` of the collateral's value, compared without rounding:
+/// debt * 10_000 <= collateral * price / PRICE_SCALE * bps.
+fn within(env: &Env, p: &Position, bps: i128) -> bool {
+    let price: i128 = get(env, Key::Price);
+    p.debt * 10_000 * PRICE_SCALE <= p.collateral * price * bps
+}
+
+fn move_tokens(env: &Env, which: Key, from: &Address, to: &Address, amount: i128) {
+    token::Client::new(env, &get(env, which)).transfer(from, to, &amount);
+}
+
+#[contractimpl]
+impl Task {
+    pub fn __constructor(env: Env, admin: Address, price_admin: Address, collateral: Address, debt: Address, price: i128) {
+        let s = env.storage().instance();
+        s.set(&Key::Admin, &admin);
+        s.set(&Key::PriceAdmin, &price_admin);
+        s.set(&Key::Collateral, &collateral);
+        s.set(&Key::Debt, &debt);
+        s.set(&Key::Price, &price);
+    }
+
+    pub fn supply(env: Env, amount: i128) -> Result<(), Error> {
+        let admin: Address = get(&env, Key::Admin);
+        admin.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        move_tokens(&env, Key::Debt, &admin, &env.current_contract_address(), amount);
+        Ok(())
+    }
+
+    pub fn set_price(env: Env, price: i128) -> Result<(), Error> {
+        get::<Address>(&env, Key::PriceAdmin).require_auth();
+        if price <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        env.storage().instance().set(&Key::Price, &price);
+        Ok(())
+    }
+
+    pub fn deposit(env: Env, user: Address, amount: i128) -> Result<(), Error> {
+        todo!()
+    }
+
+    pub fn withdraw(env: Env, user: Address, amount: i128) -> Result<(), Error> {
+        todo!()
+    }
+
+    pub fn borrow(env: Env, user: Address, amount: i128) -> Result<(), Error> {
+        todo!()
+    }
+
+    pub fn repay(env: Env, user: Address, amount: i128) -> Result<(), Error> {
+        todo!()
+    }
+
+    pub fn liquidate(env: Env, liquidator: Address, user: Address) -> Result<(), Error> {
+        todo!()
+    }
+
+    pub fn collateral(env: Env, user: Address) -> i128 {
+        todo!()
+    }
+
+    pub fn debt(env: Env, user: Address) -> i128 {
+        todo!()
+    }
+}
