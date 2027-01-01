@@ -92,15 +92,55 @@ impl Task {
     }
 
     pub fn withdraw(env: Env, user: Address, amount: i128) -> Result<(), Error> {
-        todo!()
+        user.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let mut p = load(&env, &user);
+        if amount > p.collateral {
+            return Err(Error::InsufficientCollateral);
+        }
+        p.collateral -= amount;
+        if !within(&env, &p, MAX_BORROW_BPS) {
+            return Err(Error::LimitExceeded);
+        }
+        save(&env, &user, &p);
+        move_tokens(&env, Key::Collateral, &env.current_contract_address(), &user, amount);
+        Ok(())
     }
 
     pub fn borrow(env: Env, user: Address, amount: i128) -> Result<(), Error> {
-        todo!()
+        user.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let mut p = load(&env, &user);
+        p.debt += amount;
+        if !within(&env, &p, MAX_BORROW_BPS) {
+            return Err(Error::LimitExceeded);
+        }
+        let debt_token = token::Client::new(&env, &get(&env, Key::Debt));
+        if debt_token.balance(&env.current_contract_address()) < amount {
+            return Err(Error::NoLiquidity);
+        }
+        save(&env, &user, &p);
+        debt_token.transfer(&env.current_contract_address(), &user, &amount);
+        Ok(())
     }
 
     pub fn repay(env: Env, user: Address, amount: i128) -> Result<(), Error> {
-        todo!()
+        user.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let mut p = load(&env, &user);
+        if amount > p.debt {
+            return Err(Error::RepayTooMuch);
+        }
+        move_tokens(&env, Key::Debt, &user, &env.current_contract_address(), amount);
+        p.debt -= amount;
+        save(&env, &user, &p);
+        Ok(())
     }
 
     pub fn liquidate(env: Env, liquidator: Address, user: Address) -> Result<(), Error> {
