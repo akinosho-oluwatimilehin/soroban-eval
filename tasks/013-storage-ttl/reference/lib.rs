@@ -43,6 +43,13 @@ impl Task {
     }
 
     pub fn remove(env: Env, owner: Address, key: Symbol) -> Result<(), Error> {
-        todo!()
+        owner.require_auth();
+        extend_instance(&env);
+        let k = Key::Note(owner, key);
+        if !env.storage().persistent().has(&k) {
+            return Err(Error::NotFound);
+        }
+        env.storage().persistent().remove(&k);
+        Ok(())
     }
 }
