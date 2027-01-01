@@ -53,6 +53,10 @@ class MissingFiles(unittest.TestCase):
         _, problems = quietly(check, self.tasks, grader=must_not_grade)
         self.assertEqual(problems, ["001-a: missing broken/lib.rs"])
 
+    def test_lists_every_missing_file_in_order(self):
+        task = make_task(self.tasks, "001-a", leave_out=["Cargo.lock", "prompt.md", "tests/hidden.rs"])
+        self.assertEqual(missing_files(task), ["prompt.md", "tests/hidden.rs", "Cargo.lock"])
+
 
 if __name__ == "__main__":
     unittest.main()
