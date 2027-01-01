@@ -1,7 +1,9 @@
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "runner"))
 
@@ -37,6 +39,29 @@ class Rejection(unittest.TestCase):
     def test_rejects_code_that_could_cheat(self):
         self.assertEqual(self.check("fn main() {}"), "rejected")
         self.assertEqual(self.check("#![no_std]\nextern crate std;"), "rejected")
+
+
+class Status(unittest.TestCase):
+    """What the exit code and output of the sandbox mean. Nothing is compiled here."""
+
+    def check(self, code, passed=None):
+        task = ROOT / "tasks" / "001-timelock-vault"
+        total = (task / "tests" / "hidden.rs").read_text(encoding="utf-8").count("#[test]")
+        out = "" if passed is None else f"test result: ok. {total + passed} passed; 0 failed"
+        run = subprocess.CompletedProcess([], code, out.encode(), b"the build log")
+        found = subprocess.CompletedProcess([], 0)
+        with mock.patch("grade.run_docker", return_value=run), mock.patch("grade.subprocess.run", return_value=found):
+            return grade(task, task / "reference" / "lib.rs")
+
+    def test_each_way_to_end_has_its_status(self):
+        # The second value is relative to the number of hidden tests.
+        for code, passed, status in [(0, 0, "pass"), (101, -1, "fail"), (0, -1, "fail"), (3, None, "compile_error"),
+                                     (4, 0, "wasm_error"), (4, -1, "fail"), (137, None, "error")]:
+            with self.subTest(code=code, passed=passed):
+                self.assertEqual(self.check(code, passed)["status"], status)
+
+    def test_a_wasm_error_keeps_the_build_log(self):
+        self.assertEqual(self.check(4, 0)["log"], "the build log")
 
 
 class Summary(unittest.TestCase):
