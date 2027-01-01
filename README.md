@@ -40,6 +40,12 @@ Add `--workers 3` to grade three runs at the same time. Model calls are still ma
 
 Delete `results/benchmark/` to start afresh, for example after changing a task.
 
+To draw the saved results as a chart:
+
+    python runner/chart.py
+
+It writes `results.svg`: a bar for each task with and without the skill, labelled with passed runs / total runs.
+
 ## Safety
 Model-written code runs in a container with no network and limited memory and processes.
 `--local` skips the sandbox: use it only on code you trust.

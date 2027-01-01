@@ -9,8 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "soroban-eval"
-# Exit code 3 means the code did not compile.
-SCRIPT = "cargo test --offline --no-run || exit 3; cargo test --offline --test hidden"
+# Exit code 3 means the code did not compile, and 4 that it passed but has no Wasm build.
+SCRIPT = ("cargo test --offline --no-run || exit 3; cargo test --offline --test hidden || exit; "
+          "stellar contract build --locked >&2 || exit 4")
 # Constructs a contract never needs, but that could be used to cheat the grader.
 FORBIDDEN = [r"extern\s+crate\s+std", r"\binclude(_str|_bytes)?!", r"cfg\s*\(\s*test", r"\bstd::"]
 
@@ -38,23 +39,33 @@ def run_docker(task, solution, timeout):
         subprocess.run(["docker", "kill", name], capture_output=True)
         raise
 
-
 def run_local(task, solution, timeout, target):
+
+def run_local(task, solution, timeout):
+    if not shutil.which("stellar"):
+        raise SystemExit("--local needs the Stellar CLI and the Wasm target:\n"
+                         "  https://developers.stellar.org/docs/tools/cli\n"
+                         "  rustup target add wasm32v1-none")
     with tempfile.TemporaryDirectory() as tmp:
         for path, name in task_files(task, solution):
             (Path(tmp) / name).parent.mkdir(exist_ok=True)
             shutil.copy(path, Path(tmp) / name)
         env = {**os.environ, "CARGO_TARGET_DIR": str(target)}
 
-        def cargo(*args):
-            return subprocess.run(["cargo", "test", *args], cwd=tmp, env=env,
-                                  capture_output=True, timeout=timeout)
+        def call(*args):
+            return subprocess.run(args, cwd=tmp, env=env, capture_output=True, timeout=timeout)
 
-        build = cargo("--no-run")
+        build = call("cargo", "test", "--no-run")
         if build.returncode != 0:
             build.returncode = 3
             return build
-        return cargo("--test", "hidden")
+        tests = call("cargo", "test", "--test", "hidden")
+        if tests.returncode == 0:
+            wasm = call("stellar", "contract", "build", "--locked")
+            if wasm.returncode != 0:
+                tests.returncode = 4
+                tests.stderr = wasm.stdout + wasm.stderr
+        return tests
 
 
 def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600,
@@ -90,8 +101,10 @@ def grade(task: Path, solution: Path, local: bool = False, timeout: int = 600,
         # Cargo did not get as far as a test summary (crash, memory limit, Docker error).
         return result("error", log=(out + err)[-3000:])
     passed = int(found.group(1))
-    if run.returncode == 0 and passed == expected:
+    if passed == expected and run.returncode == 0:
         return result("pass", passed)
+    if passed == expected and run.returncode == 4:
+        return result("wasm_error", passed, err)
     return result("fail", passed, out[-3000:])
 
 
