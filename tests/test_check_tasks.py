@@ -48,6 +48,11 @@ class MissingFiles(unittest.TestCase):
     def test_a_complete_task_misses_nothing(self):
         self.assertEqual(missing_files(make_task(self.tasks, "001-a")), [])
 
+    def test_names_the_missing_file(self):
+        make_task(self.tasks, "001-a", leave_out=["broken/lib.rs"])
+        _, problems = quietly(check, self.tasks, grader=must_not_grade)
+        self.assertEqual(problems, ["001-a: missing broken/lib.rs"])
+
 
 if __name__ == "__main__":
     unittest.main()
