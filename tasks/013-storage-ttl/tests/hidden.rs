@@ -128,3 +128,20 @@ fn an_entry_with_more_than_the_threshold_left_is_not_extended() {
     t.c.put(&t.owner, &K, &8);
     assert_eq!(lifetimes(&t), [1_100]);
 }
+
+#[test]
+fn writing_extends_an_entry_below_the_threshold() {
+    let t = setup();
+    t.c.put(&t.owner, &K, &7);
+    to(&t, 1_050);
+    t.c.put(&t.owner, &K, &8);
+    assert_eq!(lifetimes(&t), [2_050]);
+    assert_eq!(t.c.get(&t.owner, &K), Some(8));
+}
+
+#[test]
+fn reading_a_missing_value_stores_nothing() {
+    let t = setup();
+    assert_eq!(t.c.get(&t.owner, &K), None);
+    assert!(lifetimes(&t).is_empty());
+}
