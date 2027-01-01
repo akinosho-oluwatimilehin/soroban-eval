@@ -33,6 +33,11 @@ Replies and results are saved under `results/`.
 
 Runs every task 3 times, with and without the [Stellar skill](https://github.com/stellar/stellar-dev-skill),
 and writes the scores to `RESULTS.md`. Run it again to continue after a rate limit. Needs Git.
+
+Add `--workers 3` to grade three runs at the same time. Model calls are still made one at a time and
+`--pause` seconds apart, so more workers do not use up a rate limit faster. Each worker may use
+2 CPUs and 3 GB of memory. With `--local`, each worker has its own build directory.
+
 Delete `results/benchmark/` to start afresh, for example after changing a task.
 
 ### Retry compile errors
