@@ -57,6 +57,10 @@ class MissingFiles(unittest.TestCase):
         task = make_task(self.tasks, "001-a", leave_out=["Cargo.lock", "prompt.md", "tests/hidden.rs"])
         self.assertEqual(missing_files(task), ["prompt.md", "tests/hidden.rs", "Cargo.lock"])
 
+    def test_an_empty_folder_misses_everything(self):
+        (self.tasks / "001-a").mkdir()
+        self.assertEqual(missing_files(self.tasks / "001-a"), list(REQUIRED))
+
 
 if __name__ == "__main__":
     unittest.main()
