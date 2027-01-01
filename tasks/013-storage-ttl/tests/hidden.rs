@@ -145,3 +145,21 @@ fn reading_a_missing_value_stores_nothing() {
     assert_eq!(t.c.get(&t.owner, &K), None);
     assert!(lifetimes(&t).is_empty());
 }
+
+#[test]
+fn calls_extend_the_contract_instance() {
+    let t = setup();
+    let first = instance_lifetime(&t);
+    // 99 ledgers remain for the instance.
+    to(&t, first - 99);
+    t.c.get(&t.owner, &K);
+    assert_eq!(instance_lifetime(&t), first - 99 + 1_000);
+    // 101 ledgers remain: not extended.
+    to(&t, first - 99 + 899);
+    t.c.put(&t.owner, &K, &1);
+    assert_eq!(instance_lifetime(&t), first - 99 + 1_000);
+    // 100 remain: extended.
+    to(&t, first - 99 + 900);
+    t.c.put(&t.owner, &K, &1);
+    assert_eq!(instance_lifetime(&t), first - 99 + 1_900);
+}
