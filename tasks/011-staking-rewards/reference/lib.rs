@@ -96,11 +96,34 @@ impl Task {
     }
 
     pub fn stake(env: Env, user: Address, amount: i128) -> Result<(), Error> {
-        todo!()
+        user.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let mut g = global(&env);
+        let mut p = position(&env, &g, &user);
+        send(&env, Key::StakeToken, &user, &env.current_contract_address(), amount);
+        p.stake += amount;
+        g.total += amount;
+        save(&env, &g, &user, &p);
+        Ok(())
     }
 
     pub fn unstake(env: Env, user: Address, amount: i128) -> Result<(), Error> {
-        todo!()
+        user.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let mut g = global(&env);
+        let mut p = position(&env, &g, &user);
+        if amount > p.stake {
+            return Err(Error::InsufficientStake);
+        }
+        p.stake -= amount;
+        g.total -= amount;
+        save(&env, &g, &user, &p);
+        send(&env, Key::StakeToken, &env.current_contract_address(), &user, amount);
+        Ok(())
     }
 
     pub fn claim(env: Env, user: Address) -> Result<i128, Error> {
