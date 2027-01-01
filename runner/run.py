@@ -2,7 +2,7 @@
 """Ask a model to solve a task, then grade the answer in the sandbox.
 
     python runner/run.py tasks/001-timelock-vault
-    python runner/run.py tasks/001-timelock-vault --model gemini-3.5-flash-lite
+    python runner/run.py tasks/001-timelock-vault --Th gemini-3.5-flash-lite
 """
 import argparse, json, re, time
 from datetime import datetime, timezone
