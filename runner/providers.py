@@ -1,5 +1,8 @@
 """Model providers. Each one takes (model, prompt) and returns the reply text."""
-import json, os, time, urllib.error, urllib.request
+import http.client, json, os, time, urllib.error, urllib.request
+
+# A connection can fail before the request is sent, while waiting, or halfway through the reply.
+NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead)
 
 
 def gemini(model: str, prompt: str) -> str:
@@ -23,7 +26,12 @@ def gemini(model: str, prompt: str) -> str:
                 time.sleep(wait)
                 continue
             raise SystemExit(f"Gemini error {error.code}: {error.read().decode()[:500]}")
-        except (urllib.error.URLError, TimeoutError) as error:
+        except NETWORK_ERRORS as error:
+            if attempt < 3:
+                wait = 20 * (attempt + 1)
+                print(f"      No reply from Gemini ({error}), retrying in {wait}s", flush=True)
+                time.sleep(wait)
+                continue
             raise SystemExit(f"Could not get a reply from Gemini (network or timeout): {error}")
     try:
         parts = data["candidates"][0]["content"]["parts"]
