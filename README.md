@@ -6,6 +6,31 @@ An open benchmark for how well AI models write Stellar (Soroban) smart contracts
 
 Status: early. It sends a task to a Gemini model and grades the answer against hidden tests.
 
+## Findings
+
+From one model, `gemini-3.5-flash-lite`, with 10 runs per task on 10 tasks
+(2 January 2027). Full scores are in [RESULTS.md](RESULTS.md).
+
+- **Overall the skill made little difference:** 55/100 passed without it and
+  56/100 with it.
+- **It nearly removed one common error.** A missing `contracttype` import
+  caused 17 of 29 compile errors without the skill, and 2 of 21 with it. Other
+  compile errors rose from 12 to 19.
+- **Its effect differed by task.** Milestone escrow went from 2/10 to 6/10 and
+  capped allowance from 6/10 to 9/10, but the time-lock vault fell from 9/10
+  to 2/10. There, 8 of the 10 answers with the skill accepted an unlock time
+  equal to the current time, which the task forbids. We do not yet know why.
+- **Some mistakes happened with or without it.** In the arbiter escrow, every
+  failure that reached the tests let a released escrow be funded again. In
+  token vesting, most answers that reached the large-amount test overflowed.
+
+### Limits
+- One small model. Other models may behave differently.
+- 10 runs per task, so small differences may be chance.
+- The skill's text (three files) is added to the prompt. This does not test an
+  agent that has the skill installed.
+- Passing the hidden tests does not mean a contract is secure.
+
 ## Requirements
 Python 3.10+ and Docker. A Gemini API key to run models.
 
