@@ -17,4 +17,5 @@ Rules:
 - Test authorisation.
 - Do not require one particular way of storing data.
 
-Check your task with `python runner/check_tasks.py`.
+Check your task with `python runner/check_tasks.py`. If a file is missing, it names the task and the
+file, and checks the other tasks.
