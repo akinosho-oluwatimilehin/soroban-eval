@@ -5,6 +5,27 @@ import http.client, json, os, time, urllib.error, urllib.request
 NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead)
 
 
+class Reply(str):
+    """The reply text, which can also carry the token counts the provider reported."""
+    usage = None
+
+
+def extract_gemini_usage(data: dict) -> "dict | None":
+    meta = data.get("usageMetadata")
+    if not isinstance(meta, dict):
+        return None
+    usage = {}
+    if "promptTokenCount" in meta:
+        usage["input_tokens"] = meta["promptTokenCount"]
+    if "candidatesTokenCount" in meta:
+        usage["output_tokens"] = meta["candidatesTokenCount"]
+    if "totalTokenCount" in meta:
+        usage["total_tokens"] = meta["totalTokenCount"]
+    elif "input_tokens" in usage or "output_tokens" in usage:
+        usage["total_tokens"] = usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
+    return usage or None
+
+
 def gemini(model: str, prompt: str) -> str:
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
@@ -37,7 +58,10 @@ def gemini(model: str, prompt: str) -> str:
         parts = data["candidates"][0]["content"]["parts"]
     except (KeyError, IndexError):
         raise SystemExit(f"Gemini returned no answer: {json.dumps(data)[:500]}")
-    return "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    reply = Reply(text)
+    reply.usage = extract_gemini_usage(data)
+    return reply
 
 
 PROVIDERS = {"gemini": gemini}

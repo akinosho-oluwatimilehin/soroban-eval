@@ -39,6 +39,31 @@ def load_skill() -> str:
     return f"Use this reference on Stellar smart contracts.\n\n<reference>\n{text}\n</reference>\n\n"
 
 
+def token_totals(results: list) -> dict:
+    """Add up the tokens of each model's first answers. None means nothing was measured."""
+    totals = {}
+    for model in sorted({r["model"] for r in results}):
+        mine = [r for r in results if r["model"] == model]
+        measured = [r["usage"] for r in mine if isinstance(r.get("usage"), dict)]
+        sums = {key: sum(u.get(key, 0) for u in measured) if measured else None
+                for key in ("input_tokens", "output_tokens", "total_tokens")}
+        totals[model] = {**sums, "measured_runs": len(measured), "total_runs": len(mine)}
+    return totals
+
+
+def token_table(results: list) -> list:
+    def fmt(n):
+        return "-" if n is None else str(n)
+
+    lines = ["", "## Token usage", "", "First answers only. Retries are not counted.", "",
+             "| Model | Input tokens | Output tokens | Total tokens | Measured runs |",
+             "|---|---|---|---|---|"]
+    for model, t in token_totals(results).items():
+        lines.append(f"| {model} | {fmt(t['input_tokens'])} | {fmt(t['output_tokens'])} "
+                     f"| {fmt(t['total_tokens'])} | {t['measured_runs']}/{t['total_runs']} |")
+    return lines
+
+
 def retry_compile_errors(jobs: list, results: list, skill: str, provider, pause: float, local: bool):
     """Show each model its compiler errors once, and grade the second answer.
 
@@ -119,7 +144,8 @@ def summarise(results: list) -> str:
     lines = ["# Results", "",
              f"Passed runs / total runs. Updated {date.today()}. Stellar skill commit `{SKILL_COMMIT[:7]}`.",
              "The skill's text is added to the prompt; this is not an agent with the skill installed.", "",
-             *table(results)]
+             *table(results),
+             *token_table(results)]
     if any("retry" in r for r in results):
         failed = [r for r in results if r["status"] == "compile_error"]
         asked = sum(r.get("retry", {}).get("asked", False) for r in failed)
@@ -189,6 +215,10 @@ def run_job(job, label: str, skill: str, calls: ModelCalls, dirs: queue.Queue, l
         if reply is None:
             return None
         (out / "reply.md").write_text(reply, encoding="utf-8")
+        # Saved beside the reply, so that grading it again later keeps the count.
+        usage = getattr(reply, "usage", None)
+        if usage:
+            (out / "usage.json").write_text(json.dumps(usage, indent=2), encoding="utf-8")
     code = extract_code((out / "reply.md").read_text(encoding="utf-8"))
     (out / "lib.rs").write_text(code, encoding="utf-8")
     start = time.monotonic()
@@ -204,6 +234,8 @@ def run_job(job, label: str, skill: str, calls: ModelCalls, dirs: queue.Queue, l
     if outcome["status"] in ("error", "timeout"):
         return None
     result = {"model": model, "condition": condition, "task": task.name, "run": n, **outcome}
+    if (out / "usage.json").exists():
+        result["usage"] = json.loads((out / "usage.json").read_text(encoding="utf-8"))
     saved.write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
 

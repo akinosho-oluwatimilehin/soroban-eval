@@ -55,6 +55,8 @@ def main():
     start = time.monotonic()
     print("[2/2] Compiling and testing in the sandbox (this can take a few minutes)...", flush=True)
     result = {"task": task.name, "model": args.model, **grade(task, out / "lib.rs")}
+    if getattr(reply, "usage", None):
+        result["usage"] = reply.usage
     print(f"      finished in {time.monotonic() - start:.0f}s", flush=True)
     (out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(f"{result['status']}: {result['passed']}/{result['total']} tests  ->  {out}")
