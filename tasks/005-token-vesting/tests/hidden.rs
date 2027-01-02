@@ -129,6 +129,29 @@ fn revoke_before_the_cliff_and_after_the_end() {
 }
 
 #[test]
+fn large_amounts_do_not_overflow() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(500);
+    let token_id = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    let (admin, who) = (Address::generate(&env), Address::generate(&env));
+    let total: i128 = 1_000_000_000_000_000_000_000_000_000_000_000_007;
+    StellarAssetClient::new(&env, &token_id).mint(&admin, &total);
+    let id = env.register(Task, (admin.clone(), token_id.clone()));
+    let c = TaskClient::new(&env, &id);
+    let token = TokenClient::new(&env, &token_id);
+
+    c.create(&who, &total, &1_000, &1_000, &2_000);
+    env.ledger().set_timestamp(1_500);
+    let half: i128 = 500_000_000_000_000_000_000_000_000_000_000_003;
+    assert_eq!(c.vested(), half);
+    assert_eq!(c.claim(), half);
+    env.ledger().set_timestamp(2_000);
+    assert_eq!(c.claim(), total - half);
+    assert_eq!(token.balance(&who), total);
+}
+
+#[test]
 fn requires_authorisation() {
     let t = setup();
     t.env.set_auths(&[]);
